@@ -19,14 +19,6 @@ permissions:
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            target: aarch64-apple-darwin
-          - arch: x64
-            target: x86_64-apple-darwin
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -37,16 +29,15 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Set up Rust
+      - name: Set up Rust (arm64 + x64)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: mac-${{ matrix.arch }}
 
       - name: Install dependencies
         run: npm ci
@@ -54,45 +45,48 @@ jobs:
       - name: Stage frontend UI
         run: node build/tauri-ui.js
 
-      - name: Run Rust unit tests on host architecture
-        shell: bash
-        run: |
-          set -euo pipefail
-          HOST_ARCH="$(uname -m)"
-          if { [ "$HOST_ARCH" = "arm64" ] && [ "${{ matrix.arch }}" = "arm64" ]; } || \
-             { [ "$HOST_ARCH" = "x86_64" ] && [ "${{ matrix.arch }}" = "x64" ]; }; then
-            cargo test --manifest-path src-tauri/Cargo.toml
-          fi
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Build macOS app bundle (${{ matrix.arch }})
+      - name: Build and package macOS installers (arm64 + x64)
+        shell: bash
         env:
           MACOSX_DEPLOYMENT_TARGET: "12.0"
-        run: npx tauri build --bundles app --target ${{ matrix.target }}
-
-      - name: Package DMG (${{ matrix.arch }})
-        shell: bash
         run: |
           set -euo pipefail
-          APP="src-tauri/target/${{ matrix.target }}/release/bundle/macos/FramePort.app"
-          test -d "$APP"
-          file "$APP/Contents/MacOS/frameport"
-          codesign --force --deep --sign - "$APP"
-          STAGE="$(mktemp -d)"
-          trap 'rm -rf "$STAGE"' EXIT
-          cp -R "$APP" "$STAGE/FramePort.app"
-          ln -s /Applications "$STAGE/Applications"
           mkdir -p dist/release
-          hdiutil create \
-            -volname "FramePort" \
-            -srcfolder "$STAGE" \
-            -ov \
-            -format UDZO \
-            "dist/release/FramePort-mac-${{ matrix.arch }}.dmg"
-          ls -lh "dist/release/FramePort-mac-${{ matrix.arch }}.dmg"
 
-      - name: Upload macOS installer (${{ matrix.arch }})
+          build_arch() {
+            local arch="$1"
+            local target="$2"
+            echo "=== Building macOS $arch ($target) ==="
+            npx tauri build --bundles app --target "$target"
+            local app="src-tauri/target/$target/release/bundle/macos/FramePort.app"
+            test -d "$app"
+            file "$app/Contents/MacOS/frameport"
+            codesign --force --deep --sign - "$app"
+            local stage
+            stage="$(mktemp -d)"
+            cp -R "$app" "$stage/FramePort.app"
+            ln -s /Applications "$stage/Applications"
+            hdiutil create \
+              -volname "FramePort" \
+              -srcfolder "$stage" \
+              -ov \
+              -format UDZO \
+              "dist/release/FramePort-mac-$arch.dmg"
+            rm -rf "$stage"
+            ls -lh "dist/release/FramePort-mac-$arch.dmg"
+          }
+
+          build_arch arm64 aarch64-apple-darwin
+          build_arch x64 x86_64-apple-darwin
+
+      - name: Upload macOS installers
         uses: actions/upload-artifact@v4
         with:
-          name: FramePort-mac-${{ matrix.arch }}
-          path: dist/release/FramePort-mac-${{ matrix.arch }}.dmg
+          name: FramePort-mac
+          path: |
+            dist/release/FramePort-mac-arm64.dmg
+            dist/release/FramePort-mac-x64.dmg
           if-no-files-found: error
