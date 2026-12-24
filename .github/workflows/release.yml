@@ -1,0 +1,96 @@
+name: Release FramePort
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/build-windows.yml
+    secrets: inherit
+
+  macos:
+    uses: ./.github/workflows/build-mac.yml
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify artifacts and generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          for file in FramePort-Setup.exe FramePort.exe FramePort-mac-arm64.dmg FramePort-mac-x64.dmg; do
+            test -s "$file"
+          done
+          sha256sum FramePort-Setup.exe FramePort.exe FramePort-mac-arm64.dmg FramePort-mac-x64.dmg > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          NOTES=$(cat <<EOF
+          ## FramePort ${TAG} (Rust + Tauri v2)
+
+          FramePort รุ่นเขียนแบ็กเอนด์ใหม่ด้วย **Rust + Tauri v2** สำหรับ Windows และ macOS ขนาดไฟล์เล็กลง เปิดเร็วขึ้น และใช้โฟลเดอร์ประวัติเดิมร่วมกับรุ่นก่อน
+
+          ### ดาวน์โหลด / Downloads
+          - **Windows Setup (x64)**: \`FramePort-Setup.exe\`
+          - **Windows Portable (x64)**: \`FramePort.exe\`
+          - **macOS Apple Silicon (M1+)**: \`FramePort-mac-arm64.dmg\`
+          - **macOS Intel (x64)**: \`FramePort-mac-x64.dmg\`
+          - **Checksums**: \`SHA256SUMS.txt\`
+
+          ### ติดตั้งด้วยคำสั่งเดียว / One-command install
+          **Windows (PowerShell):**
+          \`\`\`powershell
+          irm https://raw.githubusercontent.com/CandyCoreProj/FramePort/main/install-windows.ps1 | iex
+          \`\`\`
+
+          **macOS (Terminal):**
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/CandyCoreProj/FramePort/main/install-mac.sh | bash
+          \`\`\`
+          EOF
+          )
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              release-assets/FramePort-Setup.exe \
+              release-assets/FramePort.exe \
+              release-assets/FramePort-mac-arm64.dmg \
+              release-assets/FramePort-mac-x64.dmg \
+              release-assets/SHA256SUMS.txt \
+              --clobber
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              release-assets/FramePort-Setup.exe \
+              release-assets/FramePort.exe \
+              release-assets/FramePort-mac-arm64.dmg \
+              release-assets/FramePort-mac-x64.dmg \
+              release-assets/SHA256SUMS.txt \
+              --title "FramePort $TAG" \
+              --notes "$NOTES" \
+              --latest
+          fi

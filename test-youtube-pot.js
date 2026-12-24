@@ -63,6 +63,8 @@ app.on('browser-window-created', (_event, win) => {
         kind: 'video', quality: '480', playlist: false,
         output: 'original', folder: path.join(root, 'output'), language: 'en',
       };
+      const metadata = await win.webContents.executeJavaScript(`window.api.inspectLink(${JSON.stringify({ url: options.url, quality: options.quality, language: options.language })})`);
+      assert.ok(metadata.title && metadata.duration > 0, 'Live YouTube inspection must return title and duration');
       const out = await win.webContents.executeJavaScript(`(() => {
         const logs = [];
         window.api.onLog((line) => logs.push(line));

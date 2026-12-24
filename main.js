@@ -7,6 +7,13 @@ const path = require('path');
 const fs = require('fs');
 const { updateYtdlp } = require('./ytdlp-updater');
 const { reserveVersionedPath } = require('./download-path');
+const { sectionArgs, subtitleToText, readMetadata, preview } = require('./media-tools');
+const { historyStore } = require('./history-store');
+const { buildInstrumentalQueries, pickInstrumental } = require('./instrumental-search');
+const { createSpeechToText } = require('./speech-to-text');
+const { createDownloadQueue } = require('./download-queue');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const { isSpotifyUrl, resolveSpotify, pickSpotifyMatch } = require('./spotify-resolver');
 const { startAppUpdates } = require('./app-updater');
 const { cleanSession, createPotProvider, writeCookieFile, writeGuestCookies } = require('./youtube-pot');
 
@@ -27,14 +34,30 @@ const MAC_FFMPEG_URL = (name) =>
   `https://ffmpeg.martin-riedl.de/redirect/latest/macos/${process.arch === 'arm64' ? 'arm64' : 'amd64'}/release/${name}.zip`;
 
 let win;
-let busy = false;
-let cancelled = false;
+let busy = 0;
+const downloadContext = new AsyncLocalStorage();
+const isCancelled = () => !!downloadContext.getStore()?.cancelled;
 const procs = new Set();
 
 const say = (language, thai, english) => language === 'en' ? english : thai;
 const send = (channel, data) => {
+  const context = downloadContext.getStore();
+  if (channel === 'progress' && context) data = { ...data, jobId: context.id, url: context.url,
+    item: context.total > 1 ? `${context.index + 1}/${context.total}` : data.item };
   if (win && !win.isDestroyed()) win.webContents.send(channel, data);
 };
+const queueLinks = new Map();
+const downloadQueue = createDownloadQueue({ concurrency: 3, retainCompleted: false, onChange: (jobs) => {
+  const changes = [];
+  for (const job of jobs) {
+    const link = queueLinks.get(job.id);
+    if (!link || link.state === job.state) continue;
+    link.state = job.state;
+    changes.push({ ...job, url: link.url });
+    if (!['queued', 'running'].includes(job.state)) queueLinks.delete(job.id);
+  }
+  if (changes.length) send('queue-changed', changes);
+} });
 
 // ใช้ CPU/GPU เต็มที่แต่ลดลำดับความสำคัญ เพื่อให้เครื่องยังลื่นระหว่างแปลงไฟล์
 // (บน Windows process ลูกของ yt-dlp เช่น ffmpeg ตอนรวมไฟล์ จะได้ลำดับนี้ไปด้วย)
@@ -76,6 +99,7 @@ const youtubeSession = () => cleanSession('persist:youtube');
 const exportYoutubeCookies = (ses) => writeCookieFile(ses, cookieFile(), { requireLogin: true });
 const isYoutube = (link) => /^https?:\/\/([\w-]+\.)*(youtube\.com|youtu\.be)\//i.test(link);
 const isBotCheck = (error) => /Sign in to confirm/i.test(error);
+const isMediaConnectionError = (error) => /^(?:\[download\]|unable to download video data:).*?(?:HTTP Error 403|timed?\s*out|ETIMEDOUT|TimeoutError)/i.test(error);
 // ไคลเอนต์สำรอง: mweb ใช้ PO Token ส่วน tv และ web_safari ไม่ต้องใช้
 const FALLBACK_CLIENTS = 'mweb,tv,web_safari';
 // ปลั๊กอิน bgutil (GPL-3.0) แนบมากับตัวติดตั้งโดยไม่แก้ไข อยู่นอก asar เพื่อให้ yt-dlp อ่านได้
@@ -142,13 +166,13 @@ async function findFfmpeg() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 900,
-    height: 780,
+    width: 860,
+    height: 680,
     minWidth: 600,
     minHeight: 560,
     autoHideMenuBar: true,
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#171412' : '#f6f3ef',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1917' : '#f4efe9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -161,14 +185,12 @@ function createWindow() {
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.once('ready-to-show', () => win.show());
   win.on('closed', quit);
-  win.loadFile('index.html');
+  win.loadFile(path.join(__dirname, 'index.html'));
 }
 
 let appUpdates;
 app.whenReady().then(() => {
   createWindow();
-  // ทดสอบ GPU ไปพร้อมกับตอนหน้าจอโหลด ผลถูกเก็บใน encoderSupport ให้หน้าจอเรียกใช้ได้ทันที
-  detectEncoders().catch(() => {});
   appUpdates = startAppUpdates(send);
 });
 
@@ -327,7 +349,97 @@ ipcMain.handle('show-file', (_e, file) => {
 
 ipcMain.handle('set-theme', (_e, theme) => {
   nativeTheme.themeSource = theme === 'dark' || theme === 'light' ? theme : 'system';
+  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1c1917' : '#f4efe9');
 });
+
+const history = () => historyStore(path.join(app.getPath('userData'), 'download-history.json'));
+let speechService;
+const speech = () => speechService ||= createSpeechToText(path.join(app.getPath('userData'), 'speech'), {
+  onChild(child) { procs.add(child); child.once('close', () => procs.delete(child)); },
+});
+ipcMain.handle('speech-status', () => speech().status());
+ipcMain.handle('install-speech', () => speech().install({ onProgress: (data) => send('speech-progress', data) }));
+ipcMain.handle('history', () => history().list());
+ipcMain.handle('forget-history', (_e, id) => history().forget(String(id)));
+
+async function inspectLink(options) {
+  const url = String(options?.url || '');
+  if (!/^https?:\/\/\S+$/i.test(url)) throw new Error('Invalid video link');
+  const bin = await findYtdlp();
+  if (!bin) throw new Error('yt-dlp is not installed');
+  if (isSpotifyUrl(url)) {
+    const source = await resolveSpotify(url);
+    if (source.tracks) throw new Error('Use individual Spotify track links; collection completeness cannot be verified from the public embed.');
+    const match = await spotifyYoutube(source, bin);
+    return { ...preview(match), url, title: source.title, track: source.title, artist: source.artist,
+      author: source.artist, thumbnail: source.thumbnail || match.thumbnail || '', duration: source.duration || match.duration || 0 };
+  }
+  const quality = /^(best|4320|2160|1440|1080|720|480)$/.test(options.quality) ? options.quality : 'best';
+  const args = ['--dump-single-json', '--skip-download', '--no-playlist', '--encoding', 'utf-8',
+    '--js-runtimes', `node:${process.execPath}`, '--remote-components', 'ejs:github'];
+  if (options.kind === 'audio') args.push('-f', 'ba/b');
+  else if (options.kind !== 'text') {
+    args.push('-f', 'bv+ba/b', '-S', `${quality === 'best' ? 'res' : `res:${quality}`},fps,hdr:sdr,br`);
+  }
+  if (fs.existsSync(cookieFile())) args.push('--cookies', cookieFile());
+  if (isYoutube(url)) args.push(...await potArgs(options.language || 'th'));
+  return preview(await readMetadata(bin, [...args, '--', url]));
+}
+ipcMain.handle('inspect-link', (_e, options) => inspectLink(options));
+ipcMain.handle('find-instrumental', async (_e, options) => {
+  const source = await inspectLink(options);
+  const bin = await findYtdlp();
+  const results = [];
+  for (const query of buildInstrumentalQueries({ title: source.track, artist: source.artist, duration: source.duration })) {
+    const info = await readMetadata(bin, ['--dump-single-json', '--skip-download', '--flat-playlist', '--encoding', 'utf-8', '--', `ytsearch5:${query}`]);
+    results.push(...(info.entries || []));
+  }
+  const match = pickInstrumental({ title: source.track, artist: source.artist, duration: source.duration }, results);
+  if (!match) return null;
+  return preview({ ...match, webpage_url: match.webpage_url || `https://www.youtube.com/watch?v=${encodeURIComponent(match.id)}` });
+});
+
+async function spotifyYoutube(source, bin) {
+  const info = await readMetadata(bin, ['--dump-single-json', '--skip-download', '--flat-playlist', '--encoding', 'utf-8',
+    '--', `ytsearch10:${source.artist} ${source.title} audio`], { signal: downloadContext.getStore()?.signal });
+  const match = pickSpotifyMatch(source, info.entries || []);
+  if (!match) throw new Error('No matching YouTube upload was found for this Spotify track');
+  return { ...match, webpage_url: `https://www.youtube.com/watch?v=${match.id}` };
+}
+
+async function tagSpotifyAudio(file, ff, source, options) {
+  const extension = path.extname(file);
+  const tmp = file.slice(0, -extension.length) + '.frameport-tagged' + extension;
+  const artwork = tmp + '.jpg';
+  let hasArtwork = false;
+  try {
+    if (options.embedThumbnail && source.thumbnail && extension !== '.wav') {
+      const url = new URL(source.thumbnail);
+      if (url.protocol !== 'https:' || !url.hostname.endsWith('.scdn.co')) throw new Error('Unexpected Spotify artwork host');
+      const response = await fetch(url, { redirect: 'error', signal: downloadContext.getStore()?.signal });
+      if (!response.ok) throw new Error('Could not download Spotify artwork');
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of response.body) {
+        bytes += chunk.length;
+        if (bytes > 8 * 1024 * 1024) throw new Error('Spotify artwork is too large');
+        chunks.push(chunk);
+      }
+      fs.writeFileSync(artwork, Buffer.concat(chunks));
+      hasArtwork = true;
+    }
+    const args = ['-hide_banner', '-v', 'error', '-y', '-i', file,
+      ...(hasArtwork ? ['-i', artwork] : []), '-map', '0:a:0', ...(hasArtwork ? ['-map', '1:v:0'] : []),
+      '-c', 'copy', '-map_metadata', options.embedMetadata === false ? '-1' : '0',
+      ...(hasArtwork ? ['-disposition:v:0', 'attached_pic'] : []),
+      ...(options.embedMetadata !== false ? ['-metadata', `title=${source.title}`, '-metadata', `artist=${source.artist}`,
+        ...(source.album ? ['-metadata', `album=${source.album}`] : [])] : []), tmp];
+    const code = await run(ffBin('ffmpeg', ff), args, (line) => send('log', line));
+    if (code === 0 && !isCancelled()) return { code: 0, file: tmp };
+    fs.rmSync(tmp, { force: true });
+    return { code: isCancelled() ? -1 : code || 1, file };
+  } finally { fs.rmSync(artwork, { force: true }); }
+}
 
 // ---------- แปลงวิดีโอ (H.264 เข้าโปรแกรมตัดต่อได้ทุกตัว / H.265 ไฟล์เล็กกว่า) ----------
 
@@ -336,6 +448,7 @@ const ffBin = (name, ff) => (ff === 'local' ? local(name) : name);
 const TARGETS = {
   h264: { name: 'H.264', profile: 'high', extra: [] },
   hevc: { name: 'H.265', profile: 'main', extra: ['-tag:v', 'hvc1'] },
+  prores: { name: 'ProRes 422', profile: '2', extra: [], extension: '.mov' },
 };
 const EIGHT_BIT = ['yuv420p', 'yuvj420p'];
 // ใช้ค่าคุณภาพสูงเพื่อเก็บรายละเอียดของต้นฉบับ แม้ไฟล์ที่ได้จะใหญ่ขึ้น
@@ -419,13 +532,14 @@ function decodeOptions(enc, choice, info) {
 
 async function probe(file, ff) {
   const output = await capture(ffBin('ffprobe', ff), [
-    '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,pix_fmt,bit_rate:format=duration,bit_rate',
+    '-v', 'error', '-show_entries', 'stream=index,codec_type,codec_name,pix_fmt,bit_rate:stream_disposition=attached_pic:format=duration,bit_rate',
     '-of', 'json', file,
   ]);
   const j = JSON.parse(output || '{}');
-  const v = (j.streams || []).find((s) => s.codec_type === 'video');
+  const v = (j.streams || []).find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
+  const cover = (j.streams || []).find((s) => s.codec_type === 'video' && s.disposition?.attached_pic);
   const a = (j.streams || []).find((s) => s.codec_type === 'audio');
-  return { v, a, duration: parseFloat(j.format?.duration) || 0, bitRate: Number(j.format?.bit_rate) || 0 };
+  return { v, a, cover, duration: parseFloat(j.format?.duration) || 0, bitRate: Number(j.format?.bit_rate) || 0 };
 }
 
 // รัน process แล้วรอจบ ทุก process อยู่ใน procs เพื่อให้ปุ่มยกเลิกหยุดได้ทั้งหมด
@@ -436,6 +550,11 @@ function run(bin, args, onLine) {
       env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', ELECTRON_RUN_AS_NODE: '1' },
     });
     procs.add(child);
+    const context = downloadContext.getStore();
+    const abort = () => { if (WIN) runs('taskkill', ['/pid', String(child.pid), '/T', '/F']); else child.kill(); };
+    context?.signal.addEventListener('abort', abort, { once: true });
+    if (context?.signal.aborted) abort();
+    child.once('close', () => context?.signal.removeEventListener('abort', abort));
     lowerPriority(child);
     const pending = { stdout: '', stderr: '' };
     const decoders = Object.fromEntries(['stdout', 'stderr'].map((stream) => [stream, new StringDecoder('utf8')]));
@@ -469,13 +588,15 @@ function encode({ file, tmp, info, enc, variant, target, ff, hardwareDecode, lan
   const args = [
     '-hide_banner', '-v', 'error', '-y', '-progress', 'pipe:1', '-nostats',
     ...(hardwareDecode ? ['-hwaccel', enc.decode, '-hwaccel_output_format', enc.decode] : []),
-    '-i', file, '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '0',
-    '-c:v', enc.codec[target], ...enc.variants[variant](enc.quality[target], target),
-    ...(hardwareDecode ? [] : ['-pix_fmt', enc.format]),
-    '-profile:v', TARGETS[target].profile,
+    '-i', file, '-map', `0:${info.v.index}`, '-map', '0:a:0?', '-map', '0:s?', '-map_metadata', '0',
+    '-c:v:0', enc.codec[target], ...enc.variants[variant](enc.quality[target], target),
+    ...(hardwareDecode ? [] : ['-pix_fmt:v:0', enc.format]),
+    '-profile:v:0', TARGETS[target].profile,
     ...TARGETS[target].extra,
     // ไฟล์ในเครื่องไม่ต้องใช้ +faststart ซึ่งต้องเขียนไฟล์ทั้งไฟล์ซ้ำอีกรอบ
     ...(info.a?.codec_name === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '192k']),
+    '-c:s', 'mov_text',
+    ...(info.cover ? ['-map', `0:${info.cover.index}`, '-c:v:1', 'copy', '-disposition:v:1', 'attached_pic'] : []),
     tmp,
   ];
   const device = enc.id === 'cpu' ? `CPU ${enc.codec[target].replace('lib', '')}` : enc.name;
@@ -507,10 +628,29 @@ function encode({ file, tmp, info, enc, variant, target, ff, hardwareDecode, lan
 async function convert(file, ff, { encoder, target, language, name = path.basename(file) }) {
   send('progress', { stage: 'convert', pct: 0, label: say(language, 'กำลังตรวจสอบไฟล์', 'Checking file'), name });
   const info = await probe(file, ff);
-  if (cancelled) return { code: -1, file };
+  if (isCancelled()) return { code: -1, file };
   if (!info.v) {
     send('log', say(language, 'ไฟล์นี้ไม่มีวิดีโอให้แปลง', 'This file has no video stream to convert'));
     return { code: 1, file };
+  }
+
+  if (target === 'prores') {
+    const tmp = file.replace(/\.[^.\\/]+$/, '') + '.frameport-part.mov';
+    let artwork;
+    if (info.cover) {
+      artwork = file.replace(/\.[^.\\/]+$/, '') + '.frameport-cover' + (info.cover.codec_name === 'png' ? '.png' : '.jpg');
+      const coverCode = await run(ffBin('ffmpeg', ff), ['-hide_banner', '-v', 'error', '-y', '-i', file,
+        '-map', `0:${info.cover.index}`, '-frames:v', '1', '-c:v', 'copy', '-update', '1', artwork], (line) => send('log', line));
+      if (coverCode !== 0 || isCancelled()) return { code: isCancelled() ? -1 : coverCode, file };
+    }
+    send('progress', { stage: 'convert', pct: 0, name, label: say(language, 'กำลังแปลงเป็น ProRes', 'Converting to ProRes') });
+    const code = await run(ffBin('ffmpeg', ff), ['-hide_banner', '-v', 'error', '-y', '-i', file,
+      '-map', `0:${info.v.index}`, '-map', '0:a:0?', '-map', '0:s?', '-map_metadata', '0',
+      '-c:v:0', 'prores_ks', '-profile:v:0', '2', '-pix_fmt:v:0', 'yuv422p10le', '-c:a', 'pcm_s16le', '-c:s', 'mov_text',
+      tmp], (line) => send('log', line));
+    if (code === 0 && !isCancelled() && (await probe(tmp, ff)).v?.codec_name === 'prores') return { code: 0, file: tmp, artwork };
+    fs.rmSync(tmp, { force: true });
+    return { code: isCancelled() ? -1 : code || 1, file };
   }
 
   send('log', say(language,
@@ -521,16 +661,16 @@ async function convert(file, ff, { encoder, target, language, name = path.basena
   const job = { file, tmp, info, target, ff, language, name };
   let code = 1;
   for (const enc of encoderOrder(encoder)) {
-    if (cancelled) break;
+    if (isCancelled()) break;
     const variant = await encoderVariant(enc, target, ff);
     if (variant < 0) {
       send('log', say(language, `${enc.name} ใช้ไม่ได้บนเครื่องนี้`, `${enc.name} is unavailable`));
       continue;
     }
     for (const hardwareDecode of decodeOptions(enc, encoder, info)) {
-      if (cancelled) break;
+      if (isCancelled()) break;
       code = await encode({ ...job, enc, variant, hardwareDecode });
-      if (code === 0 || cancelled) break;
+      if (code === 0 || isCancelled()) break;
       const method = hardwareDecode ? say(language, ' ถอดรหัสด้วย GPU', ' with GPU decode') : '';
       send('log', say(language,
         `${enc.name}${method} ไม่สำเร็จ กำลังลองวิธีถัดไป`,
@@ -538,7 +678,7 @@ async function convert(file, ff, { encoder, target, language, name = path.basena
     }
     if (code === 0) break;
   }
-  if (code === 0 && !cancelled) {
+  if (code === 0 && !isCancelled()) {
     const encoded = await probe(tmp, ff);
     if (encoded.v?.codec_name !== target) {
       throw new Error(say(language, 'ตรวจสอบไฟล์หลังแปลงไม่ผ่าน', 'Converted video failed verification'));
@@ -552,16 +692,20 @@ async function convert(file, ff, { encoder, target, language, name = path.basena
     return { code: 0, file: tmp };
   }
   fs.rmSync(tmp, { force: true });
-  return { code: cancelled ? -1 : code || 1, file };
+  return { code: isCancelled() ? -1 : code || 1, file };
 }
 
 // kind: 'video' | 'audio'
 // quality (video): 'best' | '2160' | '1440' | '1080' | '720' | '480'
 // quality (audio): 'mp3' | 'wav' | 'flac'
 // output (video): 'h264' | 'hevc' | 'original'
-ipcMain.handle('download', async (_e, options) => {
+async function downloadMedia(options) {
   const { kind, quality, playlist, encoder = 'auto', output = 'h264', language = 'th' } = options;
-  if (busy) throw new Error(say(language, 'มีงานดาวน์โหลดกำลังทำงานอยู่', 'A download is already running'));
+  if (!['video', 'audio', 'text'].includes(kind)) throw new Error('Invalid output type');
+  if (kind === 'audio' && !['mp3', 'm4a', 'flac', 'wav'].includes(quality)) throw new Error('Invalid audio format');
+  if (kind === 'video' && !['best', '4320', '2160', '1440', '1080', '720', '480'].includes(quality)) throw new Error('Invalid video quality');
+  if (kind === 'text' && options.section) throw new Error('Transcripts use the whole video');
+  const trimArgs = sectionArgs(options.section);
 
   const inputUrls = Array.isArray(options.urls) && options.urls.length
     ? options.urls
@@ -576,17 +720,76 @@ ipcMain.handle('download', async (_e, options) => {
   const [bin, ff] = await Promise.all([findYtdlp(), findFfmpeg()]);
   if (!bin) throw new Error(say(language, 'ยังไม่มี yt-dlp', 'yt-dlp is not installed'));
   if (!ff) throw new Error(say(language, 'ยังไม่มี ffmpeg', 'FFmpeg is not installed'));
+  let spotifySource;
+  if (isSpotifyUrl(urls[0])) {
+    if (kind !== 'audio') throw new Error('Spotify links save as audio. Choose Audio first.');
+    spotifySource = await resolveSpotify(urls[0], { signal: downloadContext.getStore()?.signal });
+    if (spotifySource.tracks) throw new Error('Use individual Spotify track links; collection completeness cannot be verified from the public embed.');
+    send('progress', { stage: 'match', pct: 0, label: say(language, 'กำลังหาเพลงที่ตรงกันบน YouTube', 'Matching the song on YouTube') });
+    urls[0] = (await spotifyYoutube(spotifySource, bin)).webpage_url;
+  }
   const folder = options.folder || app.getPath('downloads');
   fs.mkdirSync(folder, { recursive: true });
 
-  busy = true;
-  cancelled = false;
+  busy++;
   let tempPrefix = '';
   let batchFile = '';
+  let privateCookies = '';
   const preserveFiles = new Set();
   try {
     const target = TARGETS[output] ? output : null;
     tempPrefix = `.frameport-${randomBytes(8).toString('hex')}-`;
+    const cookieJobs = path.join(app.getPath('userData'), 'job-cookies');
+    fs.mkdirSync(cookieJobs, { recursive: true });
+    privateCookies = path.join(cookieJobs, tempPrefix + 'cookies.txt');
+    if (fs.existsSync(cookieFile())) fs.copyFileSync(cookieFile(), privateCookies);
+    if (kind === 'text') {
+      const files = [];
+      for (const url of urls) {
+        if (isCancelled()) break;
+        const prefix = `${tempPrefix}${files.length}-`;
+        const code = await run(bin, ['--skip-download', '--no-playlist', '--write-subs', '--write-auto-subs',
+          '--sub-langs', /^(?:[a-z]{2,3})(?:-[a-zA-Z0-9]+)*$/.test(options.subtitleLanguage || '') ? options.subtitleLanguage : 'en',
+          '--sub-format', 'vtt', '--encoding', 'utf-8', '-P', folder, '-o', `${prefix}%(title).180B.%(ext)s`,
+          '--js-runtimes', `node:${process.execPath}`, '--remote-components', 'ejs:github',
+          ...(fs.existsSync(privateCookies) ? ['--cookies', privateCookies] : []),
+          ...(isYoutube(url) ? await potArgs(language) : []), '--', url], (line) => send('log', line));
+        if (isCancelled()) break;
+        const captions = fs.readdirSync(folder).filter((name) => name.startsWith(prefix) && name.endsWith('.vtt'));
+        let caption = captions[0];
+        let text = caption ? subtitleToText(fs.readFileSync(path.join(folder, caption), 'utf8')) : '';
+        if (code !== 0 || !text.trim()) {
+          const status = await speech().status({ signal: downloadContext.getStore()?.signal });
+          if (!status.ready) throw new Error(say(language,
+            'ไม่พบคำบรรยายภาษาที่เลือก ติดตั้งระบบถอดเสียงในแท็บข้อความเพื่อลองด้วย Whisper',
+            'No usable captions in the selected language. Install speech-to-text in the Text tab to use Whisper.'));
+          send('progress', { stage: 'transcribe', pct: 0, label: say(language, 'กำลังเตรียมเสียงสำหรับถอดข้อความ', 'Preparing audio for transcription') });
+          const audioCode = await run(bin, ['-f', 'ba/b', '-x', '--audio-format', 'wav', '--no-playlist',
+            '-P', folder, '-o', `${prefix}%(title).180B.%(ext)s`, '--encoding', 'utf-8',
+            ...(ff === 'local' ? ['--ffmpeg-location', binDir()] : []),
+            '--js-runtimes', `node:${process.execPath}`, '--remote-components', 'ejs:github',
+            ...(fs.existsSync(privateCookies) ? ['--cookies', privateCookies] : []),
+            ...(isYoutube(url) ? await potArgs(language) : []), '--', url], (line) => send('log', line));
+          if (isCancelled()) break;
+          const audio = fs.readdirSync(folder).find((name) => name.startsWith(prefix) && name.endsWith('.wav'));
+          if (audioCode !== 0 || !audio) throw new Error('Could not prepare audio for transcription');
+          caption = audio.replace(/\.wav$/, '.speech.vtt');
+          text = await speech().transcribe(path.join(folder, audio), {
+            language: options.subtitleLanguage?.split('-')[0] || 'auto',
+            signal: downloadContext.getStore()?.signal,
+            onProgress: (data) => send('progress', { stage: 'transcribe', pct: data.percent || 0, label: data.message }),
+          });
+        }
+        if (!text.trim()) throw new Error('No caption text in the selected section');
+        const title = caption.slice(prefix.length).replace(/\.[^.]+\.vtt$/, '');
+        const reserved = reserveVersionedPath({ folder, downloadedPath: path.join(folder, title + '.txt'), finalExtension: '.txt', reserved: new Set() });
+        fs.writeFileSync(reserved.path, text, { encoding: 'utf8', flag: 'wx' });
+        files.push(reserved.path);
+        try { history().add([{ file: reserved.path, title, url, kind, output: 'txt', size: Buffer.byteLength(text) }]); }
+        catch (error) { send('log', `History: ${error.message}`); }
+      }
+      return { code: isCancelled() ? -1 : 0, files, total: urls.length, partial: files.length < urls.length };
+    }
     const args = [
       '-P', folder,
       // จำกัดความยาวชื่อไฟล์ กันเกิน path limit ของ Windows
@@ -601,19 +804,20 @@ ipcMain.handle('download', async (_e, options) => {
       '--js-runtimes', `node:${process.execPath}`,
       '--remote-components', 'ejs:github',
       '--progress-template',
-      'download:[P]%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.playlist_index)s|%(info.n_entries)s|%(info.title)s',
+      'download:[P]%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.playlist_index)s|%(info.n_entries)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(info.title)s',
       // ได้ชื่อไฟล์ทันทีที่แต่ละไฟล์เสร็จ เพื่อแปลงไฟล์ก่อนหน้าไปพร้อมกับดาวน์โหลดไฟล์ถัดไป
       '--print', 'after_move:[F]%(filepath)j',
       playlist ? '--yes-playlist' : '--no-playlist',
     ];
     if (ff === 'local') args.push('--ffmpeg-location', binDir());
-    const signedIn = fs.existsSync(cookieFile());
-    if (signedIn) args.push('--cookies', cookieFile());
+    args.push(...trimArgs);
+    const signedIn = fs.existsSync(privateCookies);
+    if (signedIn) args.push('--cookies', privateCookies);
     const hasYoutube = urls.some(isYoutube);
-    if (hasYoutube) args.push(...await potArgs(language));
+    if (hasYoutube) args.push('--retries', '3', ...await potArgs(language));
 
     if (kind === 'audio') {
-      args.push('-f', 'ba/b', '-x', '--audio-format', quality, '--audio-quality', '0', '--embed-metadata');
+      args.push('-f', 'ba/b', '-x', '--audio-format', quality, '--audio-quality', '0');
     } else {
       // เลือกความละเอียดและ fps สูงสุดก่อน แล้วค่อยเลือกบิตเรตสูงสุดของฟอร์แมตที่เหลือ
       const res = quality === 'best' ? 'res' : `res:${quality}`;
@@ -623,7 +827,13 @@ ipcMain.handle('download', async (_e, options) => {
         '--merge-output-format', 'mp4',
         '--remux-video', 'mp4',
       );
+      if (output === 'original') {
+        args.splice(args.indexOf('--merge-output-format'), 4);
+      }
     }
+    if (options.embedMetadata !== false) args.push('--embed-metadata');
+    if (options.embedThumbnail === true && !spotifySource) args.push('--embed-thumbnail');
+    if (options.embedSubtitles === true && kind === 'video') args.push('--write-subs', '--embed-subs', '--sub-langs', 'en.*,th');
 
     if (urls.length > 1) {
       batchFile = path.join(os.tmpdir(), `frameport-batch-${randomBytes(6).toString('hex')}.txt`);
@@ -642,12 +852,13 @@ ipcMain.handle('download', async (_e, options) => {
       if (seen.has(file)) return;
       seen.add(file);
       const basename = path.basename(file);
-      const namedSource = path.join(path.dirname(file),
+      const namedSource = path.join(path.dirname(file), spotifySource ?
+        `${`${spotifySource.artist} - ${spotifySource.title}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120)}${path.extname(file)}` :
         basename.startsWith(tempPrefix) ? basename.slice(tempPrefix.length) : basename);
       const reserved = reserveVersionedPath({
         folder,
         downloadedPath: namedSource,
-        finalExtension: kind === 'video' && target ? '.mp4' : path.extname(file),
+        finalExtension: kind === 'video' && target ? TARGETS[target].extension || '.mp4' : path.extname(file),
         reserved: reservedNames,
       });
       if (reserved.version > 1) {
@@ -657,18 +868,23 @@ ipcMain.handle('download', async (_e, options) => {
           `This clip already exists. Saved as version ${reserved.version}: ${path.basename(savedName)}`));
       }
       converting = converting.then(async () => {
-        let result = { code: cancelled ? -1 : 0, file };
+        let result = { code: isCancelled() ? -1 : 0, file };
         try {
-          if (kind === 'video' && target && !cancelled) {
+          if (kind === 'video' && target && !isCancelled()) {
             result = await convert(file, ff, { encoder, target, language, name: path.basename(namedSource) });
+          } else if (kind === 'audio' && spotifySource && !isCancelled()) {
+            result = await tagSpotifyAudio(file, ff, spotifySource, options);
           }
         } catch (error) {
           send('log', error.message);
           lastError = error.message;
           result = { code: 1, file };
         }
-        if (result.code !== 0) convertCode = result.code;
-        completed.push({ source: file, namedSource, file: result.file, reserved,
+        if (result.code !== 0) {
+          convertCode = result.code;
+          lastError ||= say(language, 'แปลงไฟล์ไม่สำเร็จ เก็บต้นฉบับไว้แล้ว', 'Conversion failed; the original file was preserved');
+        }
+        completed.push({ source: file, namedSource, file: result.file, reserved, artwork: result.artwork,
           converted: result.code === 0 && kind === 'video' && !!target });
       });
     };
@@ -677,7 +893,7 @@ ipcMain.handle('download', async (_e, options) => {
     let lastProgress = 0;
     const download = (extra = []) => run(bin, [...args, ...extra, ...(urls.length === 1 ? ['--', urls[0]] : [])], (line) => {
       if (line.startsWith('[P]')) {
-        const [pct, speed, eta, index, total, title] = line.slice(3).split('|').map((s) => s.trim());
+        const [pct, speed, eta, index, total, got, bytes, estimate, ...titleParts] = line.slice(3).split('|').map((s) => s.trim());
         const value = parseFloat(pct) || 0;
         if (Date.now() - lastProgress < 120 && value < 100) return;
         lastProgress = Date.now();
@@ -688,8 +904,11 @@ ipcMain.handle('download', async (_e, options) => {
           const currentNum = Math.min(seen.size + 1, urls.length);
           item = `${currentNum}/${urls.length}`;
         }
+        const title = titleParts.join('|');
         const name = title && title !== 'NA' ? title : '';
-        send('progress', { stage: 'download', pct: value, speed, eta, label, item, name });
+        const totalBytes = Number(bytes) || Number(estimate) || undefined;
+        send('progress', { stage: 'download', phase: 'transfer', pct: value, speed, eta, label, item, name,
+          downloadedBytes: got ? Number(got) : undefined, totalBytes, totalEstimated: !Number(bytes) && !!totalBytes });
       } else if (line.startsWith('[F]')) {
         onFile(JSON.parse(line.slice(3).trim()));
       } else {
@@ -698,20 +917,28 @@ ipcMain.handle('download', async (_e, options) => {
       }
     });
     let code = await download();
-    // โดน bot check ก่อนได้ไฟล์ใดเลย: ลองใหม่ด้วยคุกกี้ผู้เยี่ยมชมและไคลเอนต์อื่นโดยไม่ต้องเข้าสู่ระบบ
-    if (code !== 0 && !cancelled && !seen.size && hasYoutube && isBotCheck(lastError)) {
-      send('log', say(language, 'YouTube ขอยืนยันว่าไม่ใช่บอท กำลังลองวิธีอื่นที่ไม่ต้องเข้าสู่ระบบ…',
-        'YouTube asked to confirm you are not a bot. Retrying without sign-in…'));
+    const botCheck = isBotCheck(lastError);
+    if (code !== 0 && !isCancelled() && !seen.size && hasYoutube && (botCheck || isMediaConnectionError(lastError))) {
+      send('log', botCheck
+        ? say(language, 'YouTube ขอยืนยันว่าไม่ใช่บอท กำลังลองวิธีอื่นที่ไม่ต้องเข้าสู่ระบบ…',
+          'YouTube asked to confirm you are not a bot. Retrying without sign-in…')
+        : say(language, 'เชื่อมต่อเซิร์ฟเวอร์ไฟล์ YouTube ไม่สำเร็จ กำลังขอลิงก์ไฟล์อีกครั้ง…',
+          'Could not reach the YouTube media server. Requesting a fresh media URL…'));
       send('progress', { stage: 'download', pct: 0, label: say(language, 'กำลังลองใหม่', 'Retrying') });
-      const guest = !signedIn && await writeGuestCookies(guestCookieFile()).catch((error) => {
+      const guest = botCheck && !signedIn && await writeGuestCookies(privateCookies).catch((error) => {
         send('log', error.message);
         return false;
       });
+      if (isCancelled()) return { code: -1, files };
+      const clients = botCheck ? FALLBACK_CLIENTS : 'tv,web_safari';
+      const firstError = lastError;
       lastError = '';
       code = await download([
-        ...(guest ? ['--cookies', guestCookieFile()] : []),
-        '--extractor-args', `youtube:player_client=${FALLBACK_CLIENTS};fetch_pot=always`,
+        ...(guest ? ['--cookies', privateCookies] : []),
+        ...(botCheck ? [] : ['--retries', '1']),
+        '--extractor-args', `youtube:player_client=${clients};fetch_pot=always`,
       ]);
+      if (code !== 0 && firstError !== lastError) lastError = [firstError, lastError].filter(Boolean).join('\n');
     }
     await converting;
     for (const entry of completed) {
@@ -740,9 +967,24 @@ ipcMain.handle('download', async (_e, options) => {
           });
           destination = entry.converted ? next.finalPath : next.path;
         }
-        if (entry.converted) fs.rmSync(entry.source, { force: true });
         fs.renameSync(entry.file, destination);
+        let artwork;
+        if (entry.artwork) {
+          const coverName = destination.slice(0, -path.extname(destination).length) + '.cover' + path.extname(entry.artwork);
+          artwork = reserveVersionedPath({ folder, downloadedPath: coverName, finalExtension: path.extname(coverName) }).path;
+          preserveFiles.add(entry.artwork);
+          fs.renameSync(entry.artwork, artwork);
+        }
+        if (entry.converted) fs.rmSync(entry.source, { force: true });
         files.push(destination);
+        try {
+          history().add([{ file: destination, title: path.basename(destination, path.extname(destination)),
+            url: spotifySource?.url || (urls.length === 1 ? urls[0] : ''), kind,
+            output: kind === 'audio' ? quality : target && !entry.converted ? 'original' : output,
+            artwork,
+            size: fs.statSync(destination).size }]);
+          send('history-changed', null);
+        } catch (error) { send('log', `History: ${error.message}`); }
       } catch (error) {
         preserveFiles.add(entry.source);
         preserveFiles.add(entry.file);
@@ -754,8 +996,9 @@ ipcMain.handle('download', async (_e, options) => {
           `Could not organize the file; it remains at ${entry.file}: ${error.message}`));
       }
     }
-    const partial = files.length > 0 && (code !== 0 || files.length < urls.length);
-    const finalCode = cancelled ? -1 : (files.length > 0 ? 0 : (code === 0 ? convertCode : code));
+    const degraded = convertCode !== 0 && !isCancelled();
+    const partial = files.length > 0 && (code !== 0 || files.length < urls.length || degraded);
+    const finalCode = isCancelled() ? -1 : (files.length > 0 && !degraded ? 0 : (code === 0 ? convertCode : code));
     if (finalCode === 0 && files.length === 0) {
       return { code: 1, files: [], error: say(language, 'ไม่มีไฟล์ที่ดาวน์โหลดสำเร็จ', 'No downloaded file was produced'), partial: false, total: urls.length };
     }
@@ -764,10 +1007,12 @@ ipcMain.handle('download', async (_e, options) => {
       files,
       error: finalCode === 0 && !partial ? '' : lastError,
       partial,
+      degraded,
       total: urls.length,
     };
   } finally {
     try {
+      if (privateCookies) await fs.promises.rm(privateCookies, { force: true }).catch(() => {});
       if (batchFile) {
         await fs.promises.rm(batchFile, { force: true }).catch(() => {});
       }
@@ -780,16 +1025,52 @@ ipcMain.handle('download', async (_e, options) => {
         }
       }
     } finally {
-      busy = false;
+      busy--;
     }
   }
+}
+
+ipcMain.handle('download', async (_e, options) => {
+  const urls = [...new Set((Array.isArray(options.urls) && options.urls.length ? options.urls :
+    (options.url || '').match(/https?:\/\/[^\s"'<>]+/gi) || []).map((url) => String(url).trim()))];
+  if (!urls.length || urls.some((url) => !/^https?:\/\/\S+$/i.test(url))) throw new Error('Invalid video link');
+  if (urls.length > 200) throw new Error('Use at most 200 links per batch');
+  sectionArgs(options.section);
+  downloadQueue.setConcurrency(options.concurrency === undefined ? 3 : Number(options.concurrency));
+  const group = randomBytes(8).toString('hex');
+  const tasks = urls.map((url, index) => {
+    const id = randomBytes(12).toString('hex');
+    queueLinks.set(id, { url, state: null });
+    return downloadQueue.enqueue((context) => {
+      context.url = url;
+      context.index = index;
+      context.total = urls.length;
+      return downloadContext.run(context, async () => {
+        try { return await downloadMedia({ ...options, url, urls: [url] }); }
+        catch (error) { if (context.cancelled) return { code: -1, files: [] }; throw error; }
+      });
+    }, { id, group }).promise;
+  });
+  if (tasks.length === 1) return tasks[0];
+  const results = await Promise.allSettled(tasks);
+  const files = results.flatMap((result) => result.status === 'fulfilled' ? result.value.files || [] : []);
+  const failures = results.filter((result) => result.status === 'rejected' || result.value.code !== 0 || result.value.partial);
+  const error = failures.map((result) => result.status === 'rejected' ? result.reason.message : result.value.error).filter(Boolean).join('\n');
+  const degraded = results.some((result) => result.status === 'fulfilled' && result.value.degraded);
+  const cancelledCount = failures.filter((result) => result.status === 'fulfilled' && result.value.code === -1).length;
+  const failedCount = failures.length - cancelledCount;
+  const code = cancelledCount === urls.length ? -1 : files.length && !degraded ? 0 : 1;
+  return { code, files, error, degraded, partial: failures.length > 0 && files.length > 0,
+    failedCount, cancelledCount, total: urls.length };
 });
+ipcMain.handle('cancel-job', (_e, id) => downloadQueue.cancel(String(id)));
 
 // yt-dlp.exe มี process ลูก ต้องฆ่าทั้งต้นไม้
 async function killProc() {
-  cancelled = true;
+  downloadQueue.cancelAll();
+  speechService?.cancel();
   await Promise.all([...procs].map((child) =>
     WIN ? runs('taskkill', ['/pid', String(child.pid), '/T', '/F']) : child.kill()));
 }
 
-ipcMain.handle('cancel', killProc);
+ipcMain.handle('cancel', () => downloadQueue.cancelAll());

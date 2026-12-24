@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ipwho.is; style-src 'self' 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ipwho.is; img-src 'self' https:; style-src 'self' 'unsafe-inline'">
   <title>FramePort</title>
   <style>
     @font-face { font-family: "Anuphan"; font-weight: 100 700; font-display: swap; src: url(fonts/anuphan-thai-wght-normal.woff2) format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
@@ -196,7 +196,11 @@
     .result-title { font-size: var(--text-control); font-weight: 600; }
     .result-detail { overflow-wrap: anywhere; color: var(--muted); font-size: var(--text-meta); line-height: 1.45; }
     .bar { height: 5px; overflow: hidden; border-radius: 99px; background: var(--line); }
-    .fill { width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .14s linear; }
+    .fill {
+      width: 100%; height: 100%; border-radius: inherit; background: var(--accent);
+      transform: scaleX(var(--progress, 0)); transform-origin: left center;
+      transition: transform .16s ease-out;
+    }
     .phase { margin-bottom: 6px; font-size: var(--text-control); font-weight: 600; }
     .stats { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
     .stats b { color: var(--ink); font-weight: 600; }
@@ -246,10 +250,8 @@
       .seg label small { display: none; }
       .primary { min-width: 120px; }
     }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
-    }
   </style>
+  <link rel="stylesheet" href="workspace.css">
 </head>
 <body>
   <header class="topbar">
@@ -292,30 +294,38 @@
     <div class="url-header">
       <label class="label url-label" for="url" data-i18n="urlLabel">ลิงก์วิดีโอ</label>
       <span class="url-count hidden" id="urlCount"></span>
+      <button class="text-button" id="inspectBtn" type="button" data-i18n="inspectLink">ตรวจลิงก์</button>
     </div>
-    <div class="url-row" id="urlField" aria-describedby="urlError">
-      <textarea id="url" class="url-input" rows="1" data-i18n-placeholder="urlPlaceholder" placeholder="วางลิงก์ YouTube, TikTok, Facebook… (วางได้หลายลิงก์)" spellcheck="false" autocomplete="off"></textarea>
+    <div class="url-row" id="urlField">
+      <textarea id="url" class="url-input" rows="1" data-i18n-placeholder="urlPlaceholder" placeholder="วางลิงก์ YouTube, TikTok, Facebook… (วางได้หลายลิงก์)" spellcheck="false" autocomplete="off" aria-describedby="urlError"></textarea>
       <button class="compact-button hidden" id="clearBtn" type="button" data-i18n="clear">ล้าง</button>
       <button class="compact-button" id="pasteBtn" type="button" data-i18n="paste">วางลิงก์</button>
     </div>
     <div class="url-error hidden" id="urlError" role="alert"></div>
+    <section id="linkPreview" class="link-preview hidden" aria-live="polite">
+      <img id="previewImage" alt="" class="hidden" referrerpolicy="no-referrer">
+      <div><b id="previewTitle"></b><span id="previewMeta"></span></div>
+    </section>
 
     <div class="options-grid">
       <div class="format-block">
         <div class="label" id="kindLabel" data-i18n="format">รูปแบบไฟล์</div>
         <div class="tabs" role="radiogroup" aria-labelledby="kindLabel">
           <input class="option-input" type="radio" name="kind" id="k-video" value="video" checked>
-          <label for="k-video" data-i18n="video">วิดีโอ MP4</label>
+          <label for="k-video" data-i18n="video">วิดีโอ</label>
           <input class="option-input" type="radio" name="kind" id="k-audio" value="audio">
-          <label for="k-audio" data-i18n="audioOnly">เสียงอย่างเดียว</label>
+          <label for="k-audio" data-i18n="audioOnly">เสียง</label>
+          <input class="option-input" type="radio" name="kind" id="k-text" value="text">
+          <label for="k-text" data-i18n="transcript">ข้อความ</label>
         </div>
       </div>
 
       <div id="videoOpts">
         <div class="label" data-i18n="resolution">ความละเอียด</div>
-        <div class="seg seg6" role="radiogroup" aria-label="ความละเอียด" data-i18n-aria="resolution">
+        <div class="seg quality-options" role="radiogroup" aria-label="ความละเอียด" data-i18n-aria="resolution">
           <input class="option-input" type="radio" name="vq" id="q-best" value="best" checked>
           <label for="q-best"><span data-i18n="best">สูงสุด</span><small data-i18n="available">ที่มี</small></label>
+          <input class="option-input" type="radio" name="vq" id="q-4320" value="4320"><label for="q-4320">8K<small>4320p</small></label>
           <input class="option-input" type="radio" name="vq" id="q-2160" value="2160"><label for="q-2160">4K<small>2160p</small></label>
           <input class="option-input" type="radio" name="vq" id="q-1440" value="1440"><label for="q-1440">2K<small>1440p</small></label>
           <input class="option-input" type="radio" name="vq" id="q-1080" value="1080"><label for="q-1080">1080p<small>Full HD</small></label>
@@ -328,24 +338,37 @@
 
       <div id="audioOpts" class="hidden">
         <div class="label" data-i18n="audioFormat">ไฟล์เสียง</div>
-        <div class="seg seg3" role="radiogroup" aria-label="ไฟล์เสียง" data-i18n-aria="audioFormat">
+        <div class="seg format-options" role="radiogroup" aria-label="ไฟล์เสียง" data-i18n-aria="audioFormat">
           <input class="option-input" type="radio" name="aq" id="a-mp3" value="mp3" checked>
           <label for="a-mp3">MP3<small data-i18n="smallPlay">ไฟล์เล็ก เปิดได้ทุกที่</small></label>
+          <input class="option-input" type="radio" name="aq" id="a-m4a" value="m4a"><label for="a-m4a">M4A<small>AAC</small></label>
           <input class="option-input" type="radio" name="aq" id="a-flac" value="flac">
           <label for="a-flac">FLAC<small data-i18n="lossless">ไม่เสียคุณภาพ</small></label>
           <input class="option-input" type="radio" name="aq" id="a-wav" value="wav">
           <label for="a-wav">WAV<small data-i18n="uncompressed">ไม่บีบอัด ไฟล์ใหญ่</small></label>
         </div>
+        <button id="instrumentalBtn" class="inspect-button" type="button" data-i18n="findInstrumental">ค้นหาเวอร์ชันบรรเลง</button>
+        <p class="hint" data-i18n="instrumentalHint">ค้นหาจากเพลงบรรเลงที่มีอยู่บน YouTube</p>
+        <div id="instrumentalResult" class="hidden"><p id="instrumentalTitle" class="hint"></p><button id="useInstrumentalBtn" class="compact-button" type="button" data-i18n="useInstrumental">ใช้เวอร์ชันนี้</button></div>
+      </div>
+      <div id="textOpts" class="hidden">
+        <label class="label" for="subtitleLanguage" data-i18n="captionLanguage">ภาษาคำบรรยาย</label>
+        <select id="subtitleLanguage"><option value="auto" data-i18n="auto">อัตโนมัติ</option><option value="en">English</option><option value="th">ไทย</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh-Hans">中文</option></select>
+        <p class="hint" data-i18n="captionHint">บันทึกคำบรรยายจากเว็บไซต์เป็น .txt หากไม่มีจะแจ้งให้ทราบ</p>
+        <button id="installSpeechBtn" class="inspect-button" type="button" data-i18n="installSpeech">ติดตั้งระบบถอดเสียง (ต้องมี Python)</button>
+        <p id="speechStatus" class="hint" aria-live="polite" data-i18n="speechHint">ถ้าไม่มีคำบรรยาย ใช้ Whisper ในเครื่อง โหลดโมเดลเมื่อถอดเสียงครั้งแรก</p>
       </div>
       <div class="output-options" id="outputOpts">
         <div class="label" data-i18n="outputLabel">ไฟล์วิดีโอที่ได้</div>
-        <div class="seg seg3" role="radiogroup" aria-label="ไฟล์วิดีโอที่ได้" data-i18n-aria="outputLabel">
+        <div class="seg format-options" role="radiogroup" aria-label="ไฟล์วิดีโอที่ได้" data-i18n-aria="outputLabel">
           <input class="option-input" type="radio" name="out" id="out-h264" value="h264" checked>
           <label for="out-h264"><strong>H.264</strong><small data-i18n="h264Tag">พร้อมตัดต่อ</small><small data-i18n="h264Desc">เปิดได้ใน Premiere, Resolve, CapCut และทุกเครื่องเล่น</small></label>
           <input class="option-input" type="radio" name="out" id="out-hevc" value="hevc">
           <label for="out-hevc"><strong>H.265</strong><small data-i18n="hevcTag">คุณภาพสูง</small><small data-i18n="hevcDesc">คงรายละเอียดภาพ เหมาะกับโปรแกรมรุ่นใหม่</small></label>
           <input class="option-input" type="radio" name="out" id="out-original" value="original">
           <label for="out-original"><strong data-i18n="originalTitle">ต้นฉบับ</strong><small data-i18n="originalTag">เร็วที่สุด</small><small data-i18n="originalDesc">ไม่แปลงไฟล์ คุณภาพต้นฉบับ</small></label>
+          <input class="option-input" type="radio" name="out" id="out-prores" value="prores">
+          <label for="out-prores"><strong>ProRes</strong><small>.mov · 422</small><small data-i18n="proresHint">สำหรับตัดต่อ ไฟล์ใหญ่</small></label>
         </div>
       </div>
     </div>
@@ -359,71 +382,132 @@
           <button class="compact-button" id="openBtn" type="button" data-i18n="open">เปิด</button>
         </div>
       </div>
-      <div class="encoder-row" id="encoderRow">
-        <div class="label" id="encoderLabel" data-i18n="encoderLabel">วิธีแปลงไฟล์</div>
-        <select id="encoder" class="encoder-native" tabindex="-1" aria-hidden="true">
-          <option value="auto" data-i18n="auto">อัตโนมัติ · ใช้ GPU ที่พร้อม</option>
-          <option value="nvenc">NVIDIA · CUDA / NVENC</option>
-          <option value="qsv">Intel · Quick Sync (iGPU / Arc)</option>
-          <option value="amf">AMD · AMF (iGPU / Radeon)</option>
-          <option value="vt">Apple · VideoToolbox</option>
-          <option value="hybrid" data-i18n="hybrid">CPU ถอดรหัส + GPU เข้ารหัส</option>
-          <option value="cpu">CPU · x264</option>
-        </select>
-        <button class="encoder-trigger" id="encoderTrigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="encoderMenu" aria-labelledby="encoderLabel encoderValue">
-          <span class="encoder-copy"><span class="encoder-value" id="encoderValue"></span><span class="encoder-description" id="encoderDescription"></span></span>
-          <span class="encoder-chevron" aria-hidden="true"></span>
-        </button>
-        <div class="encoder-menu hidden" id="encoderMenu" role="listbox" aria-labelledby="encoderLabel">
-          <div class="encoder-option" id="encoder-auto" role="option" tabindex="-1" data-value="auto" aria-selected="true">
-            <span class="encoder-check" aria-hidden="true">✓</span><span class="encoder-option-copy"><span class="encoder-option-title" data-i18n="auto">อัตโนมัติ · ใช้ GPU ที่พร้อม</span><span class="encoder-option-description" data-i18n="encoderAutoDesc">ลองใช้ตัวเข้ารหัส GPU ที่รองรับก่อน</span></span><span class="encoder-badge" data-i18n="recommended">แนะนำ</span>
-          </div>
-          <div class="encoder-option" id="encoder-nvenc" role="option" tabindex="-1" data-value="nvenc" aria-selected="false">
-            <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">NVIDIA · CUDA / NVENC</span><span class="encoder-option-description" data-i18n="encoderNvidiaDesc">เข้ารหัสด้วยการ์ดจอ NVIDIA</span></span><span class="encoder-badge">GPU</span>
-          </div>
-          <div class="encoder-option" id="encoder-qsv" role="option" tabindex="-1" data-value="qsv" aria-selected="false">
-            <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">Intel · Quick Sync</span><span class="encoder-option-description" data-i18n="encoderIntelDesc">กราฟิก Intel ในตัวหรือ Arc</span></span><span class="encoder-badge">iGPU</span>
-          </div>
-          <div class="encoder-option" id="encoder-amf" role="option" tabindex="-1" data-value="amf" aria-selected="false">
-            <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">AMD · AMF</span><span class="encoder-option-description" data-i18n="encoderAmdDesc">กราฟิก AMD ในตัวหรือ Radeon</span></span><span class="encoder-badge">GPU</span>
-          </div>
-          <div class="encoder-option" id="encoder-vt" role="option" tabindex="-1" data-value="vt" aria-selected="false">
-            <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">Apple · VideoToolbox</span><span class="encoder-option-description" data-i18n="encoderAppleDesc">ชิป Apple Silicon หรือ Mac รุ่น Intel</span></span><span class="encoder-badge">GPU</span>
-          </div>
-          <div class="encoder-option" id="encoder-hybrid" role="option" tabindex="-1" data-value="hybrid" aria-selected="false">
-            <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title" data-i18n="hybrid">CPU ถอดรหัส + GPU เข้ารหัส</span><span class="encoder-option-description" data-i18n="encoderHybridDesc">แบ่งงานระหว่าง CPU และ GPU</span></span><span class="encoder-badge" data-i18n="hybridBadge">ผสม</span>
-          </div>
-          <div class="encoder-option" id="encoder-cpu" role="option" tabindex="-1" data-value="cpu" aria-selected="false">
-            <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">CPU · x264</span><span class="encoder-option-description" data-i18n="encoderCpuDesc">เข้ารหัสด้วย CPU รองรับได้กว้าง</span></span><span class="encoder-badge">CPU</span>
+    </div>
+
+    <div class="advanced-options">
+      <details class="section-options" id="sectionOptions">
+        <summary data-i18n="chooseSection">เลือกช่วงที่ต้องการ</summary>
+        <label class="check"><input id="trimEnabled" type="checkbox"><span data-i18n="trimEnabled">ดาวน์โหลดเฉพาะช่วง</span></label>
+        <div class="trim-fields">
+          <label><span data-i18n="from">เริ่ม</span><input id="trimStart" type="text" value="0:00" inputmode="decimal" aria-describedby="trimHint"></label>
+          <label><span data-i18n="to">สิ้นสุด</span><input id="trimEnd" type="text" value="0:30" inputmode="decimal" aria-describedby="trimHint"></label>
+        </div>
+        <div class="timeline" id="timeline">
+          <input id="startRange" type="range" min="0" max="30" step="0.1" value="0" data-i18n-aria="from">
+          <input id="endRange" type="range" min="0" max="30" step="0.1" value="30" data-i18n-aria="to">
+        </div>
+        <button type="button" id="replayBtn" class="inspect-button hidden" data-i18n="mostReplayed">เลือกช่วงที่เล่นซ้ำมากที่สุด</button>
+        <p class="hint" id="trimHint" data-i18n="trimHint">ใช้วินาที หรือ ชม:นาที:วินาที ตรวจลิงก์เพื่อกำหนดช่วงตามความยาวจริง</p>
+      </details>
+      <details class="section-options file-options" id="fileOptions">
+        <summary data-i18n="fileOptions">ข้อมูลที่แนบในไฟล์</summary>
+        <label class="check"><input id="embedMetadata" type="checkbox" checked><span data-i18n="embedMetadata">ชื่อ ศิลปิน และวันที่</span></label>
+        <label class="check"><input id="embedThumbnail" type="checkbox"><span data-i18n="embedThumbnail">ภาพปก</span></label>
+        <p class="hint hidden" id="proresCoverHint" data-i18n="proresCoverHint">ProRes เก็บภาพปกเป็นไฟล์ .cover.jpg/.png คู่กับวิดีโอ</p>
+        <label class="check"><input id="embedSubtitles" type="checkbox"><span data-i18n="embedSubtitles">คำบรรยายในวิดีโอ (ไทย/อังกฤษ)</span></label>
+      </details>
+      <details class="section-options" id="encoderOptions">
+        <summary data-i18n="encoderLabel">ตัวเข้ารหัสวิดีโอ</summary>
+        <div class="encoder-row" id="encoderRow">
+          <div class="label" id="encoderLabel" data-i18n="encoderLabel">วิธีแปลงไฟล์</div>
+          <select id="encoder" class="encoder-native" tabindex="-1" aria-hidden="true">
+            <option value="auto" data-i18n="auto">อัตโนมัติ · ใช้ GPU ที่พร้อม</option>
+            <option value="nvenc">NVIDIA · CUDA / NVENC</option>
+            <option value="qsv">Intel · Quick Sync (iGPU / Arc)</option>
+            <option value="amf">AMD · AMF (iGPU / Radeon)</option>
+            <option value="vt">Apple · VideoToolbox</option>
+            <option value="hybrid" data-i18n="hybrid">CPU ถอดรหัส + GPU เข้ารหัส</option>
+            <option value="cpu">CPU · x264</option>
+          </select>
+          <button class="encoder-trigger" id="encoderTrigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="encoderMenu" aria-labelledby="encoderLabel encoderValue">
+            <span class="encoder-copy"><span class="encoder-value" id="encoderValue"></span><span class="encoder-description" id="encoderDescription"></span></span>
+            <span class="encoder-chevron" aria-hidden="true"></span>
+          </button>
+          <div class="encoder-menu hidden" id="encoderMenu" role="listbox" aria-labelledby="encoderLabel">
+            <div class="encoder-option" id="encoder-auto" role="option" tabindex="-1" data-value="auto" aria-selected="true">
+              <span class="encoder-check" aria-hidden="true">✓</span><span class="encoder-option-copy"><span class="encoder-option-title" data-i18n="auto">อัตโนมัติ · ใช้ GPU ที่พร้อม</span><span class="encoder-option-description" data-i18n="encoderAutoDesc">ลองใช้ตัวเข้ารหัส GPU ที่รองรับก่อน</span></span><span class="encoder-badge" data-i18n="recommended">แนะนำ</span>
+            </div>
+            <div class="encoder-option" id="encoder-nvenc" role="option" tabindex="-1" data-value="nvenc" aria-selected="false">
+              <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">NVIDIA · CUDA / NVENC</span><span class="encoder-option-description" data-i18n="encoderNvidiaDesc">เข้ารหัสด้วยการ์ดจอ NVIDIA</span></span><span class="encoder-badge">GPU</span>
+            </div>
+            <div class="encoder-option" id="encoder-qsv" role="option" tabindex="-1" data-value="qsv" aria-selected="false">
+              <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">Intel · Quick Sync</span><span class="encoder-option-description" data-i18n="encoderIntelDesc">กราฟิก Intel ในตัวหรือ Arc</span></span><span class="encoder-badge">iGPU</span>
+            </div>
+            <div class="encoder-option" id="encoder-amf" role="option" tabindex="-1" data-value="amf" aria-selected="false">
+              <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">AMD · AMF</span><span class="encoder-option-description" data-i18n="encoderAmdDesc">กราฟิก AMD ในตัวหรือ Radeon</span></span><span class="encoder-badge">GPU</span>
+            </div>
+            <div class="encoder-option" id="encoder-vt" role="option" tabindex="-1" data-value="vt" aria-selected="false">
+              <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">Apple · VideoToolbox</span><span class="encoder-option-description" data-i18n="encoderAppleDesc">ชิป Apple Silicon หรือ Mac รุ่น Intel</span></span><span class="encoder-badge">GPU</span>
+            </div>
+            <div class="encoder-option" id="encoder-hybrid" role="option" tabindex="-1" data-value="hybrid" aria-selected="false">
+              <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title" data-i18n="hybrid">CPU ถอดรหัส + GPU เข้ารหัส</span><span class="encoder-option-description" data-i18n="encoderHybridDesc">แบ่งงานระหว่าง CPU และ GPU</span></span><span class="encoder-badge" data-i18n="hybridBadge">ผสม</span>
+            </div>
+            <div class="encoder-option" id="encoder-cpu" role="option" tabindex="-1" data-value="cpu" aria-selected="false">
+              <span class="encoder-check" aria-hidden="true"></span><span class="encoder-option-copy"><span class="encoder-option-title">CPU · x264</span><span class="encoder-option-description" data-i18n="encoderCpuDesc">เข้ารหัสด้วย CPU รองรับได้กว้าง</span></span><span class="encoder-badge">CPU</span>
+            </div>
           </div>
         </div>
-      </div>
+      </details>
     </div>
 
     <div class="final-row">
-      <label class="check"><input type="checkbox" id="playlist"><span data-i18n="playlist">ดาวน์โหลดทั้งเพลย์ลิสต์</span></label>
-      <div class="progress-wrap" id="progress" role="status" aria-live="polite">
-        <div class="phase" id="phase"></div>
-        <div class="bar"><div class="fill" id="fill"></div></div>
-        <div class="stats"><span><b id="pct">0%</b></span><span id="speed"></span><span id="eta"></span></div>
+      <div class="download-options">
+        <label class="check"><input type="checkbox" id="playlist"><span data-i18n="playlist">ดาวน์โหลดทั้งเพลย์ลิสต์</span></label>
+        <label class="concurrency-control"><span data-i18n="concurrentDownloads">งานพร้อมกัน</span><select id="concurrency"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select></label>
       </div>
       <div class="url-row">
         <button class="primary" id="goBtn" type="button" disabled><span id="goText" data-i18n="start">เริ่มดาวน์โหลด</span></button>
         <button class="compact-button cancel hidden" id="cancelBtn" type="button" data-i18n="cancel">ยกเลิก</button>
       </div>
+      <div class="progress-wrap" id="progress" role="status" aria-live="polite">
+        <div class="phase" id="phase"></div>
+        <div class="bar"><div class="fill" id="fill"></div></div>
+        <div class="stats"><b id="pct"></b><span id="downloaded"></span><span id="speed"></span><span id="eta"></span><span id="transferWait"></span></div>
+      </div>
+
     </div>
+
+    <details class="section-options queue-panel hidden" id="queuePanel">
+      <summary id="queueSummary"></summary>
+      <div id="activeQueue" class="active-queue"></div>
+    </details>
 
     <div class="result hidden" id="result" role="status" aria-live="polite">
       <svg class="result-icon" id="resultSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
       <div class="result-copy"><div class="result-title" id="resultTitle"></div><div class="result-detail" id="resultDetail"></div></div>
       <button class="compact-button hidden" id="showBtn" type="button" data-i18n="showInFolder">แสดงในโฟลเดอร์</button>
+      <button class="compact-button hidden" id="retryBtn" type="button" data-i18n="retryConnection">ลองอีกครั้ง</button>
       <button class="compact-button hidden" id="youtubeInBtn" type="button" data-i18n="youtubeSignIn">เข้าสู่ระบบ YouTube</button>
     </div>
   </main>
-
+  <div class="page-actions">
+    <button id="historyBtn" class="compact-button" type="button" aria-controls="library" aria-expanded="false">
+      <span data-i18n="downloads">ประวัติดาวน์โหลด</span><span id="historyCount" class="history-count hidden"></span>
+    </button>
+    <button id="detailsBtn" class="text-button" type="button" aria-controls="log" aria-expanded="false" data-i18n="details">รายละเอียดการทำงาน</button>
+  </div>
   <div class="log hidden" id="log" role="log" aria-label="รายละเอียดการทำงาน" data-i18n-aria="details"></div>
+
+  <section id="library" class="panel library hidden" aria-label="Download history" data-i18n-aria="downloads">
+    <header class="library-toolbar">
+      <label class="search-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="historySearch" type="search" data-i18n-placeholder="searchDownloads" data-i18n-aria="searchDownloads" placeholder="ค้นหาดาวน์โหลด"></label>
+      <button id="viewBtn" class="view-button" type="button" aria-pressed="false" data-i18n-aria="toggleView"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+    </header>
+    <div class="library-filters" role="group" aria-label="Download filters">
+      <button type="button" data-filter="all" class="active" aria-pressed="true" data-i18n="all">ทั้งหมด</button>
+      <button type="button" data-filter="video" aria-pressed="false" data-i18n="video">วิดีโอ</button>
+      <button type="button" data-filter="audio" aria-pressed="false" data-i18n="audioOnly">เสียง</button>
+      <button type="button" data-filter="text" aria-pressed="false" data-i18n="transcript">ข้อความ</button>
+    </div>
+    <div class="library-empty" id="libraryEmpty">
+      <p id="emptyTitle" data-i18n="nothingYet">ยังไม่มีดาวน์โหลด</p>
+    </div>
+    <div id="historyList" class="history-list"></div>
+  </section>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="docs/language.js"></script>
   <script src="renderer.js"></script>
+  <script src="workspace.js"></script>
 </body>
 </html>

@@ -104,16 +104,71 @@ const words = {
   },
 };
 
+Object.assign(words.th, {
+  appTitle: 'ดาวน์โหลดวิดีโอ', headline: 'วางลิงก์ แล้วเลือกไฟล์',
+  inspectLink: 'ตรวจลิงก์', inspecting: 'กำลังอ่านลิงก์…', transcript: 'ข้อความ',
+  captionLanguage: 'ภาษาคำบรรยาย', captionHint: 'บันทึกคำบรรยายเป็นไฟล์ .txt',
+  proresHint: 'สำหรับตัดต่อ ไฟล์ใหญ่', chooseSection: 'เลือกช่วงที่ต้องการ', trimEnabled: 'ดาวน์โหลดเฉพาะช่วง',
+  from: 'เริ่ม', to: 'สิ้นสุด', mostReplayed: 'เลือกช่วงที่เล่นซ้ำมากที่สุด',
+  trimHint: 'ใช้วินาที หรือ ชม:นาที:วินาที ตรวจลิงก์เพื่อกำหนดช่วงตามความยาวจริง',
+  downloads: 'ประวัติดาวน์โหลด', searchDownloads: 'ค้นหาในประวัติ', toggleView: 'สลับมุมมองรายการ/ตาราง', all: 'ทั้งหมด',
+  nothingYet: 'ยังไม่มีไฟล์ที่ดาวน์โหลด',
+  noMatches: 'ไม่พบรายการที่ตรงกับตัวกรองหรือคำค้น',
+  forget: 'ซ่อนจากประวัติ', reuseLink: 'ใช้ลิงก์นี้', fileMissing: 'ไม่พบไฟล์', queued: 'รอคิว',
+  historyFailed: 'โหลดประวัติไม่ได้', unknownSize: 'ยังไม่ทราบขนาด', approximateSource: 'ขนาดต้นทางประมาณ', someSizesUnknown: 'ไม่ทราบขนาดอีก {n} ลิงก์',
+  searchingInstrumental: 'กำลังค้นหาเพลงบรรเลง…', queueStatus: 'คิวดาวน์โหลด ({done}/{total})',
+  retryConnection: 'ลองอีกครั้ง', networkTimeout: 'เซิร์ฟเวอร์ตอบกลับช้าเกินไป ตรวจการเชื่อมต่อแล้วลองอีกครั้ง',
+  youtubeReload: 'YouTube ขอให้โหลดข้อมูลวิดีโอใหม่ ลองอีกครั้งหรืออัปเดต yt-dlp',
+  conversionFailed: 'บันทึกไฟล์แล้ว แต่แปลงไฟล์ไม่สำเร็จ',
+  cancelledWithFiles: 'ยกเลิกแล้ว · บันทึกไว้ {n} ไฟล์',
+  someCancelled: 'ยกเลิก {n} ลิงก์', partialDownload: 'ดาวน์โหลดได้บางส่วน',
+  sectionInvalid: 'ช่วงเวลาไม่ถูกต้อง: สิ้นสุดต้องมากกว่าเริ่ม ใช้วินาที หรือ ชม:นาที:วินาที',
+  findInstrumental: 'ค้นหาเวอร์ชันบรรเลง', instrumentalHint: 'ค้นหาจากเพลงบรรเลงที่มีอยู่บน YouTube',
+  useInstrumental: 'ใช้เวอร์ชันนี้', noInstrumental: 'ไม่พบเวอร์ชันบรรเลงที่ตรงกัน',
+  installSpeech: 'ติดตั้งระบบถอดเสียง (ต้องมี Python)', speechHint: 'ถ้าไม่มีคำบรรยาย ใช้ Whisper ในเครื่อง โหลดโมเดลเมื่อถอดเสียงครั้งแรก',
+  speechReady: 'พร้อมถอดเสียงด้วย Whisper ในเครื่อง', fileOptions: 'ข้อมูลที่แนบในไฟล์',
+  embedMetadata: 'ชื่อ ศิลปิน และวันที่', embedThumbnail: 'ภาพปก', embedSubtitles: 'คำบรรยายในวิดีโอ (ไทย/อังกฤษ)',
+  concurrentDownloads: 'งานพร้อมกัน',
+  proresCoverHint: 'ProRes เก็บภาพปกเป็นไฟล์ .cover.jpg/.png คู่กับวิดีโอ',
+});
+Object.assign(words.en, {
+  appTitle: 'Video Downloader', headline: 'Paste a link and choose a format',
+  inspectLink: 'Inspect link', inspecting: 'Reading links…', transcript: 'Text',
+  captionLanguage: 'Caption language', captionHint: 'Save captions as a .txt file.',
+  proresHint: 'For editing, larger files', chooseSection: 'Choose a section', trimEnabled: 'Download a section only',
+  from: 'From', to: 'To', mostReplayed: 'Jump to the most replayed part',
+  trimHint: 'Use seconds or HH:MM:SS. Read the link to set the timeline to its full duration.',
+  downloads: 'Download history', searchDownloads: 'Search history', toggleView: 'Switch list/grid view', all: 'All',
+  nothingYet: 'Nothing downloaded yet',
+  noMatches: 'No matching downloads',
+  forget: 'Hide from history', reuseLink: 'Use link', fileMissing: 'File missing', queued: 'Queued',
+  historyFailed: 'Could not load history', unknownSize: 'Size unavailable', approximateSource: 'Estimated source size', someSizesUnknown: 'Size unknown for {n} more links',
+  searchingInstrumental: 'Finding an instrumental…', queueStatus: 'Download queue ({done}/{total})',
+  retryConnection: 'Retry', networkTimeout: 'The server took too long to respond. Check your connection and try again.',
+  youtubeReload: 'YouTube asked to reload the video information. Retry or update yt-dlp.',
+  conversionFailed: 'Files saved, but some could not be converted',
+  cancelledWithFiles: 'Cancelled · {n} files saved',
+  someCancelled: '{n} cancelled', partialDownload: 'Partially downloaded',
+  sectionInvalid: 'Invalid section: end must be after start. Use seconds or HH:MM:SS.',
+  findInstrumental: 'Find an instrumental', instrumentalHint: 'Searches existing instrumental versions on YouTube.',
+  useInstrumental: 'Use this version', noInstrumental: 'No matching instrumental was found',
+  installSpeech: 'Install speech-to-text (requires Python)', speechHint: 'When captions are missing, transcribe locally with Whisper. The model downloads on first use.',
+  speechReady: 'Local Whisper speech-to-text is ready', fileOptions: 'Include in the file',
+  embedMetadata: 'Title, artist and date', embedThumbnail: 'Cover art', embedSubtitles: 'Video subtitles (Thai/English)',
+  concurrentDownloads: 'Downloads at once',
+  proresCoverHint: 'ProRes saves cover art as a .cover.jpg/.png file beside the video.',
+});
+
 const savedLanguage = store.get('language');
 let languageWasChosen = savedLanguage === 'th' || savedLanguage === 'en';
 let lang = languageWasChosen ? savedLanguage : window.framePortLanguage.fallback();
-let theme = store.get('theme') ||
-  (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+let theme = store.get('theme') || 'dark';
 let folder = store.get('folder');
 let toolStatus = {};
 let detected = null;
 let lastFiles = [];
 let running = false;
+let updatingYtdlp = false;
 
 const tr = (key, vars = {}) =>
   (words[lang][key] ?? words.th[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
@@ -144,6 +199,7 @@ function applyLanguage() {
   renderDetected();
   syncEncoderMenu();
   renderStatus();
+  document.dispatchEvent(new CustomEvent('frameport-language'));
 }
 
 $('langBtn').onclick = () => {
@@ -277,14 +333,32 @@ function toast(message) {
   toast.timer = setTimeout(() => $('toast').classList.remove('show'), 2800);
 }
 
+function writeText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function setBarProgress(element, percent = 0) {
+  const progress = String(Math.max(0, Math.min(100, percent)) / 100);
+  if (element.style.getPropertyValue('--progress') !== progress) {
+    element.style.setProperty('--progress', progress);
+  }
+}
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function reveal(element) {
+  element.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+}
+
 const pendingLogs = [];
+const logLimit = 300;
 let logFrame = 0;
-function log(line, cls) {
-  pendingLogs.push([line, cls]);
-  if (logFrame) return;
+function scheduleLogPaint() {
+  if (logFrame || !pendingLogs.length || $('log').classList.contains('hidden')) return;
   logFrame = requestAnimationFrame(() => {
+    logFrame = 0;
     const el = $('log');
-    el.classList.remove('hidden');
+    if (el.classList.contains('hidden')) return;
+    const follow = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
     const fragment = document.createDocumentFragment();
     for (const [text, type] of pendingLogs.splice(0)) {
       const row = document.createElement('div');
@@ -293,10 +367,15 @@ function log(line, cls) {
       fragment.appendChild(row);
     }
     el.appendChild(fragment);
-    while (el.childElementCount > 300) el.firstElementChild.remove();
-    el.scrollTop = el.scrollHeight;
-    logFrame = 0;
+    while (el.childElementCount > logLimit) el.firstElementChild.remove();
+    if (follow) el.scrollTop = el.scrollHeight;
   });
+}
+
+function log(line, cls) {
+  pendingLogs.push([line, cls]);
+  if (pendingLogs.length > logLimit) pendingLogs.shift();
+  scheduleLogPaint();
 }
 api.onLog((line) => log(line));
 
@@ -317,6 +396,10 @@ function renderStatus() {
     : tr('notInstalled');
   if (toolStatus.appVersion) $('appVersion').textContent = 'v' + toolStatus.appVersion;
   $('updateBtn').classList.toggle('hidden', !toolStatus.version);
+  $('updateBtn').disabled = running || updatingYtdlp;
+  $('updateBtn').title = running
+    ? (lang === 'th' ? 'รอให้ดาวน์โหลดเสร็จก่อนอัปเดต yt-dlp' : 'Wait for downloads to finish before updating yt-dlp')
+    : tr('updateTitle');
   $('youtubeOutBtn').classList.toggle('hidden', !toolStatus.youtubeSignedIn);
   $('youtubeOutBtn').disabled = running;
   $('setup').classList.toggle('hidden', !checked || ready);
@@ -326,7 +409,8 @@ function renderStatus() {
   setTool('t-ytdlp', !!toolStatus.version);
   setTool('t-ffmpeg', !!toolStatus.ffmpeg,
     !toolStatus.ffmpeg && toolStatus.canInstallFfmpeg === false ? tr('manualInstall') : undefined);
-  if (typeof updateUrlState === 'function') updateUrlState();
+  updateUrlState();
+  document.dispatchEvent(new Event('frameport-status'));
 }
 
 function setFolder(value) {
@@ -339,16 +423,25 @@ async function refresh() {
   toolStatus = await api.status();
   if (!folder) setFolder(toolStatus.downloads);
   renderStatus();
-  if (toolStatus.ffmpeg && !detected) {
-    detected = await api.encoders().catch(() => ({}));
+  refreshEncoderOptions();
+}
+
+let encoderDetectionPending = false;
+async function refreshEncoderOptions() {
+  if (!$('encoderOptions').open || !toolStatus.ffmpeg || detected || encoderDetectionPending) return;
+  encoderDetectionPending = true;
+  try {
+    detected = await api.encoders();
     renderDetected();
     syncEncoderMenu();
-  }
+  } catch { /* Opening these options later can retry detection. */ }
+  finally { encoderDetectionPending = false; }
 }
+$('encoderOptions').addEventListener('toggle', refreshEncoderOptions);
 
 api.onInstallProgress(({ tag, pct, extracting }) => {
   const tool = $('t-' + tag);
-  tool.querySelector('.fill').style.transform = `scaleX(${pct / 100})`;
+  setBarProgress(tool.querySelector('.fill'), pct);
   tool.querySelector('.tool-state').textContent = extracting ? tr('extracting') : pct.toFixed(0) + '%';
 });
 
@@ -382,19 +475,23 @@ $('installBtn').onclick = async () => {
 };
 
 $('updateBtn').onclick = async () => {
+  if (running || updatingYtdlp) return;
   const button = $('updateBtn');
   const label = button.querySelector('.label-text');
-  button.disabled = true;
+  updatingYtdlp = true;
+  renderStatus();
   button.classList.add('spin');
   label.textContent = tr('updating');
   try {
-    log(await api.updateYtdlp(lang));
+    const message = await api.updateYtdlp(lang);
+    if (message) log(message);
     await refresh();
     toast(tr('updated'));
   } catch (error) {
     toast(tr('updateFailed') + cleanError(error));
   } finally {
-    button.disabled = false;
+    updatingYtdlp = false;
+    renderStatus();
     button.classList.remove('spin');
     label.textContent = tr('update');
   }
@@ -404,10 +501,17 @@ $('updateBtn').onclick = async () => {
 
 function syncKind() {
   const audio = picked('kind') === 'audio';
-  $('videoOpts').classList.toggle('hidden', audio);
+  const text = picked('kind') === 'text';
+  $('videoOpts').classList.toggle('hidden', audio || text);
   $('audioOpts').classList.toggle('hidden', !audio);
-  $('outputOpts').classList.toggle('hidden', audio);
-  $('encoderRow').classList.toggle('hidden', audio || picked('out') === 'original');
+  $('textOpts').classList.toggle('hidden', !text);
+  $('outputOpts').classList.toggle('hidden', audio || text);
+  $('fileOptions').classList.toggle('hidden', text);
+  $('embedSubtitles').closest('label').classList.toggle('hidden', audio || text);
+  $('encoderOptions').classList.toggle('hidden', audio || text || ['original', 'prores'].includes(picked('out')));
+  $('sectionOptions').classList.toggle('hidden', text);
+  $('proresCoverHint').classList.toggle('hidden', audio || text || picked('out') !== 'prores' || !$('embedThumbnail').checked);
+  document.dispatchEvent(new CustomEvent('frameport-kind'));
 }
 
 for (const name of ['kind', 'vq', 'aq', 'out']) {
@@ -423,6 +527,7 @@ const savedEncoder = store.get('encoder');
 if (encoderOptions.some((option) => option.dataset.value === savedEncoder)) $('encoder').value = savedEncoder;
 $('playlist').checked = store.get('playlist') === '1';
 $('playlist').addEventListener('change', () => store.set('playlist', $('playlist').checked ? '1' : '0'));
+$('embedThumbnail').addEventListener('change', syncKind);
 syncKind();
 
 // ---------- link field ----------
@@ -436,17 +541,23 @@ function parseUrls(text) {
   return [...new Set(cleaned)];
 }
 
+let urlResizeFrame = 0;
+function scheduleUrlResize() {
+  if (!urlResizeFrame) urlResizeFrame = requestAnimationFrame(autoResizeUrl);
+}
+
 function autoResizeUrl() {
+  urlResizeFrame = 0;
   const el = $('url');
   if (!el) return;
   el.style.height = 'auto';
-  const newHeight = Math.min(140, Math.max(42, el.scrollHeight));
+  const newHeight = Math.min(140, Math.max(42, el.scrollHeight + el.offsetHeight - el.clientHeight));
   el.style.height = `${newHeight}px`;
   el.classList.toggle('multiline', newHeight > 50 || el.value.includes('\n'));
 }
 
 function updateUrlState() {
-  autoResizeUrl();
+  scheduleUrlResize();
   const val = $('url').value;
   $('clearBtn').classList.toggle('hidden', !val.trim());
   const urls = parseUrls(val);
@@ -459,27 +570,36 @@ function updateUrlState() {
       countEl.classList.add('hidden');
     }
   }
+  $('concurrency').closest('label').classList.toggle('hidden', urls.length < 2);
+  $('goBtn').disabled = running || updatingYtdlp || !toolStatus.version || !toolStatus.ffmpeg || urls.length === 0;
   if (!running) {
     $('goText').textContent = urls.length > 1 ? tr('startMany', { n: urls.length }) : tr('start');
   }
 }
 
 function setUrl(value) {
+  if (running) return;
   $('url').value = value.trim();
-  updateUrlState();
+  $('url').dispatchEvent(new Event('input', { bubbles: true }));
   showUrlError('');
 }
 
 function showUrlError(message) {
   $('urlError').textContent = message;
   $('urlError').classList.toggle('hidden', !message);
-  $('urlField').classList.remove('invalid');
-  if (message) requestAnimationFrame(() => $('urlField').classList.add('invalid'));
+  $('urlField').classList.toggle('invalid', Boolean(message));
+  $('url').setAttribute('aria-invalid', String(Boolean(message)));
 }
 
-$('url').addEventListener('input', () => updateUrlState());
+$('url').addEventListener('input', () => {
+  showUrlError('');
+  $('retryBtn').classList.add('hidden');
+  $('youtubeInBtn').classList.add('hidden');
+  updateUrlState();
+});
+window.addEventListener('resize', scheduleUrlResize);
 $('url').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
+  if (event.key === 'Enter' && !event.isComposing) {
     if (event.ctrlKey || event.metaKey || (!event.shiftKey && !$('url').value.includes('\n'))) {
       event.preventDefault();
       if (!$('goBtn').disabled) $('goBtn').click();
@@ -490,7 +610,7 @@ $('clearBtn').onclick = () => { setUrl(''); $('url').focus(); };
 
 $('pasteBtn').onclick = async () => {
   try {
-    const text = await navigator.clipboard.readText();
+    const text = await (api.clipboard ? api.clipboard() : navigator.clipboard.readText());
     setUrl(text);
     $('url').focus();
   } catch {
@@ -538,32 +658,59 @@ $('openBtn').onclick = async () => {
 
 // ---------- progress ----------
 
+let slowProgressTimer;
+
 function resetJobs() {
   $('phase').textContent = '';
-  $('fill').style.width = '0%';
+  setBarProgress($('fill'), 0);
   $('pct').textContent = '0%';
   $('speed').textContent = '';
   $('eta').textContent = '';
+  $('downloaded').textContent = '';
+  $('transferWait').textContent = '';
   $('progress').classList.add('hidden');
   $('progress').classList.remove('show');
   $('result').classList.add('hidden');
 }
 
-function setJob(stage, { pct = 0, speed, eta, label, item, name }) {
-  $('progress').classList.remove('hidden');
-  $('progress').classList.add('show');
-  $('phase').textContent = [label, name, item ? tr('item') + item : ''].filter(Boolean).join(' · ');
-  $('fill').style.width = `${Math.min(Math.max(pct, 0), 100)}%`;
-  $('pct').textContent = pct > 0 ? pct.toFixed(1) + '%' : '';
+function downloadAmount({ downloadedBytes, totalBytes, totalEstimated }) {
+  if (!Number.isFinite(downloadedBytes) || downloadedBytes < 0) return '';
+  const total = Number.isFinite(totalBytes) && totalBytes > 0 ? totalBytes : 0;
+  const useMB = Math.max(downloadedBytes, total) >= 1_000_000;
+  const divisor = useMB ? 1_000_000 : 1_000;
+  const format = (bytes) => new Intl.NumberFormat(document.documentElement.lang, {
+    maximumFractionDigits: 1, minimumFractionDigits: useMB ? 1 : 0,
+  }).format(bytes / divisor);
+  const unit = useMB ? 'MB' : 'KB';
+  return total ? `${format(downloadedBytes)} ${unit} / ${totalEstimated ? '≈ ' : ''}${format(total)} ${unit}`
+    : `${format(downloadedBytes)} ${unit}`;
+}
+
+function setJob(data) {
+  const { pct = 0, speed, eta, label, item, name } = data;
+  writeText($('phase'), [label, name, item ? tr('item') + item : ''].filter(Boolean).join(' · '));
+  setBarProgress($('fill'), pct);
+  writeText($('pct'), pct > 0 ? pct.toFixed(1) + '%' : '');
   const known = (value) => value && !/^(Unknown|NA|N\/A)$/i.test(value);
-  $('speed').textContent = known(speed) ? speed : '';
-  $('eta').textContent = known(eta) ? tr('remaining') + eta : '';
+  writeText($('speed'), known(speed) ? speed : '');
+  writeText($('eta'), known(eta) ? tr('remaining') + eta : '');
+  writeText($('downloaded'), downloadAmount(data));
+  clearTimeout(slowProgressTimer);
+  writeText($('transferWait'), '');
+  if (data.phase === 'connecting' || data.phase === 'transfer') {
+    slowProgressTimer = setTimeout(() => {
+      writeText($('transferWait'), lang === 'th' ? 'กำลังรอข้อมูลจากเซิร์ฟเวอร์…' : 'Waiting for data from the server…');
+    }, 10_000);
+  }
 }
 
 function finishJobs(ok, cancelled = false) {
+  clearTimeout(slowProgressTimer);
+  $('transferWait').textContent = '';
   $('phase').textContent = tr(ok ? 'finished' : cancelled ? 'cancelled' : 'failed');
-  if (ok) { $('fill').style.width = '100%'; $('pct').textContent = '100%'; }
-  $('speed').textContent = $('eta').textContent = '';
+  setBarProgress($('fill'), ok ? 100 : 0);
+  $('pct').textContent = ok ? '100%' : '';
+  $('downloaded').textContent = $('speed').textContent = $('eta').textContent = '';
 }
 
 function showResult(type, title, detail) {
@@ -573,64 +720,121 @@ function showResult(type, title, detail) {
   $('resultSvg').innerHTML = type === 'error' ? '<path d="M12 7v6M12 16.5v.5"/>' : '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
   $('resultTitle').textContent = title;
   $('resultDetail').textContent = detail;
-  $('showBtn').classList.toggle('hidden', type !== 'ok' || !lastFiles.length);
+  $('showBtn').classList.toggle('hidden', !lastFiles.length);
+  $('retryBtn').classList.add('hidden');
   $('youtubeInBtn').classList.add('hidden');
-  // เริ่มอนิเมชันใหม่ทุกครั้ง
-  result.style.animation = 'none';
-  void result.offsetWidth;
-  result.style.animation = '';
-  result.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  requestAnimationFrame(() => { if (!result.classList.contains('hidden')) reveal(result); });
 }
 
-api.onProgress((data) => setJob(data.stage || 'download', data));
+let latestProgress;
+let progressFrame = 0;
+api.onProgress((data) => {
+  if (!running) return;
+  latestProgress = data;
+  if (progressFrame) return;
+  progressFrame = requestAnimationFrame(() => {
+    progressFrame = 0;
+    if (running) setJob(latestProgress);
+  });
+});
 
 $('showBtn').onclick = () => api.showFile(lastFiles[lastFiles.length - 1]);
 
 function setRunning(value) {
   running = value;
+  if (!value) {
+    cancelAnimationFrame(progressFrame);
+    progressFrame = 0;
+  }
   $('goBtn').classList.toggle('working', value);
   const urls = parseUrls($('url').value);
   $('goText').textContent = tr(value ? 'downloading' : (urls.length > 1 ? 'startMany' : 'start'), { n: urls.length });
   $('cancelBtn').classList.toggle('hidden', !value);
   $('cancelBtn').disabled = false;
+  $('url').readOnly = value;
+  $('clearBtn').disabled = value;
+  $('pasteBtn').disabled = value;
   renderStatus();
+  document.dispatchEvent(new CustomEvent('frameport-running', { detail: { running: value, urls } }));
 }
 
+function parseSectionTime(value) {
+  const text = value.trim();
+  if (!/^\d+(?::\d{1,2}){0,2}(?:\.\d+)?$/.test(text)) return NaN;
+  const parts = text.split(':').map(Number);
+  if (parts.slice(1).some((part) => part >= 60)) return NaN;
+  return parts.reduce((total, part) => total * 60 + part, 0);
+}
+
+function showDownloadError(error) {
+  const timeout = /timed?\s*out|ETIMEDOUT|TimeoutError/i.test(error);
+  const forbidden = /HTTP Error 403/i.test(error);
+  const reload = /\[youtube\][^\r\n]*the page needs to be reloaded/i.test(error);
+  if (reload) {
+    showResult('error', tr('failed'), tr('youtubeReload'));
+  } else if (timeout) {
+    showResult('error', tr('failed'), tr('networkTimeout'));
+  } else {
+    showResult('error', tr('failed'), !error ? tr('failedHint') : forbidden ? `${error} — ${tr('failedHint')}` : error);
+  }
+  $('retryBtn').classList.toggle('hidden', !timeout && !forbidden && !reload);
+}
+
+$('retryBtn').onclick = () => $('goBtn').click();
+
 $('goBtn').onclick = async () => {
+  if (running || updatingYtdlp) return;
   const raw = $('url').value.trim();
   if (!raw) return showUrlError(tr('urlRequired'));
   const urls = parseUrls(raw);
   if (!urls.length) return showUrlError(tr('urlInvalid'));
+  let section;
+  if ($('trimEnabled').checked && picked('kind') !== 'text') {
+    section = { start: parseSectionTime($('trimStart').value), end: parseSectionTime($('trimEnd').value) };
+    if (!Number.isFinite(section.start) || !Number.isFinite(section.end) || section.end <= section.start) return showUrlError(tr('sectionInvalid'));
+  }
   showUrlError('');
 
   const taskLanguage = lang;
   setRunning(true);
   resetJobs();
+  lastFiles = [];
   $('progress').classList.remove('hidden');
   $('progress').classList.add('show');
-  requestAnimationFrame(() => $('progress').scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-  setJob('download', { label: tr('preparing') });
+  requestAnimationFrame(() => { if (running) reveal($('progress')); });
+  setJob({ label: tr('preparing'), phase: 'connecting' });
+  pendingLogs.length = 0;
   $('log').replaceChildren();
 
   const kind = picked('kind');
   const quality = kind === 'audio' ? picked('aq') : picked('vq');
   try {
-    const { code, files, error, partial, total } = await api.download({
+    const { code, files, error, partial, failedCount, cancelledCount, degraded } = await api.download({
       urls, url: urls[0], kind, quality, folder, playlist: $('playlist').checked,
       encoder: $('encoder').value, output: picked('out'), language: taskLanguage,
+      section, subtitleLanguage: $('subtitleLanguage').value,
+      embedMetadata: $('embedMetadata').checked, embedThumbnail: $('embedThumbnail').checked, embedSubtitles: $('embedSubtitles').checked,
+      concurrency: Number($('concurrency').value),
     });
     lastFiles = files || [];
     const names = lastFiles.map((file) => file.split(/[\\/]/).pop());
-    if (code === 0 || lastFiles.length > 0) {
+    if (code === -1) {
+      finishJobs(false, true);
+      showResult('error', names.length ? tr('cancelledWithFiles', { n: names.length }) : tr('cancelled'), names[0] || '');
+    } else if (degraded) {
+      finishJobs(false);
+      showResult('error', tr('conversionFailed'), [names[0], error].filter(Boolean).join(' · '));
+    } else if (code === 0 || lastFiles.length > 0) {
       finishJobs(true);
       const more = names.length > 1 ? tr('andMore', { n: names.length - 1 }) : '';
       const titleText = names.length > 1 ? tr('savedMany', { n: names.length }) : tr('savedOne');
-      const notice = partial ? ` (${tr('someFailed', { n: (total || urls.length) - names.length })})` : '';
+      const issues = [];
+      if (failedCount) issues.push(tr('someFailed', { n: failedCount }));
+      if (cancelledCount) issues.push(tr('someCancelled', { n: cancelledCount }));
+      if (partial && !issues.length) issues.push(tr('partialDownload'));
+      const notice = issues.length ? ` (${issues.join(' · ')})` : '';
       showResult('ok', titleText + notice, (names[0] || '') + more + (error && partial ? ` — ${error}` : ''));
       log(tr('finished'), 'ok');
-    } else if (code === -1) {
-      finishJobs(false, true);
-      showResult('error', tr('cancelled'), '');
     } else {
       finishJobs(false);
       if (/Sign in to confirm|--cookies-from-browser/.test(error)) {
@@ -639,12 +843,12 @@ $('goBtn').onclick = async () => {
         $('youtubeInBtn').classList.remove('hidden');
       } else {
         // 403 จาก YouTube ส่วนใหญ่แก้ได้ด้วยการอัปเดต yt-dlp จึงบอกวิธีแก้ต่อท้าย
-        showResult('error', tr('failed'), !error ? tr('failedHint') : /HTTP Error 403/.test(error) ? `${error} — ${tr('failedHint')}` : error);
+        showDownloadError(error);
       }
     }
   } catch (error) {
     finishJobs(false);
-    showResult('error', tr('failed'), cleanError(error));
+    showDownloadError(cleanError(error));
     log(cleanError(error), 'err');
   } finally {
     setRunning(false);

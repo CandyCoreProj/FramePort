@@ -2,14 +2,10 @@ name: Build Windows
 
 # เซ็นไฟล์ผ่าน SignPath Foundation (ฟรีสำหรับ open source) เมื่อตั้งค่า repository variable
 # SIGNPATH_ORGANIZATION_ID และ secret SIGNPATH_API_TOKEN แล้ว ถ้ายังไม่ตั้งจะสร้างไฟล์แบบไม่เซ็น
-# เซ็น 2 รอบ: รอบแรกเซ็น FramePort.exe ในโฟลเดอร์แอป แล้วค่อยห่อเป็น installer
-# รอบสองเซ็น FramePort-Setup.exe กับ Portable แต่ละรอบต้องกด Approve ในเว็บ SignPath
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
+  workflow_call:
 
 permissions:
   contents: read
@@ -31,47 +27,38 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
       - name: Install dependencies
         run: npm ci
 
       - name: Read version
         id: version
         shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
 
-      - name: Build app folder
-        run: npx electron-builder --win --x64 --dir --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Run Rust unit tests
+        run: npm run test:rust
 
-      - name: Upload unsigned app
-        id: upload-app
-        if: env.SIGN == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-app
-          path: dist/win-unpacked
-          if-no-files-found: error
+      - name: Build Windows installer and portable binary
+        run: npx tauri build --bundles nsis
 
-      - name: Sign app
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'FramePort' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
-          artifact-configuration-slug: app
-          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: dist/win-signed
-          parameters: |
-            version: "${{ steps.version.outputs.version }}"
-
-      - name: Build installers
-        run: npx electron-builder --win --x64 --prepackaged ${{ env.SIGN == 'true' && 'dist/win-signed' || 'dist/win-unpacked' }} --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Stage Windows release files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist/release | Out-Null
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/FramePort_*_x64-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "NSIS setup executable not found" }
+          Copy-Item -Force $setup.FullName "dist/release/FramePort-Setup.exe"
+          Copy-Item -Force "src-tauri/target/release/frameport.exe" "dist/release/FramePort.exe"
+          Get-ChildItem dist/release | Format-Table Name, Length
 
       - name: Upload unsigned installers
         id: upload-installers
@@ -80,8 +67,8 @@ jobs:
         with:
           name: unsigned-installers
           path: |
-            dist/FramePort-Setup.exe
-            dist/FramePort.exe
+            dist/release/FramePort-Setup.exe
+            dist/release/FramePort.exe
           if-no-files-found: error
 
       - name: Sign installers
@@ -99,20 +86,18 @@ jobs:
           parameters: |
             version: "${{ steps.version.outputs.version }}"
 
-      - name: Update latest.yml for signed installer
+      - name: Use signed installers
         if: env.SIGN == 'true'
-        shell: bash
+        shell: pwsh
         run: |
-          cp dist/signed/FramePort-Setup.exe dist/signed/FramePort.exe dist/
-          node build/refresh-update-info.js dist
+          Copy-Item -Force "dist/signed/FramePort-Setup.exe" "dist/release/FramePort-Setup.exe"
+          Copy-Item -Force "dist/signed/FramePort.exe" "dist/release/FramePort.exe"
 
-      - name: Upload installers
+      - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
           name: FramePort-windows
           path: |
-            dist/FramePort-Setup.exe
-            dist/FramePort-Setup.exe.blockmap
-            dist/FramePort.exe
-            dist/latest.yml
+            dist/release/FramePort-Setup.exe
+            dist/release/FramePort.exe
           if-no-files-found: error

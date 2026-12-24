@@ -7,3 +7,5 @@ Thumbs.db
 build/uninstall-files.nsh
 For Prompt/
 promo/FramePort.mp4
+src-tauri/target/
+src-tauri/gen/

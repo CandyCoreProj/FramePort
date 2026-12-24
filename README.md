@@ -11,20 +11,35 @@
 
 FramePort เป็นโปรแกรม Windows และ macOS สำหรับดาวน์โหลดวิดีโอหรือเสียงจากลิงก์ แล้วบันทึกเป็นไฟล์ที่พร้อมใช้งานต่อ เลือกคุณภาพ เลือกโฟลเดอร์ และแปลงวิดีโอด้วย CPU หรือ GPU ได้จากหน้าจอเดียว
 
-## มีอะไรใหม่ใน 1.0.9
+## บิลด์ Rust (Windows และ macOS)
 
-- รองรับการวางลิงก์วิดีโอหลายๆ ลิงก์พร้อมกัน และดาวน์โหลดไฟล์ทั้งหมดในรอบเดียว
-- ปรับช่องกรอกลิงก์เป็นแบบขยายความสูงอัตโนมัติ (Auto-expanding Textarea) พร้อมแสดงจำนวนลิงก์และคัดกรองลิงก์ซ้ำให้อัตโนมัติ
-- แสดงลำดับและชื่อคลิปที่กำลังดาวน์โหลด/แปลงไฟล์อย่างชัดเจน (เช่น ไฟล์ 1/3)
-- ปรับปรุงการจัดการข้อผิดพลาด หากมีบางลิงก์ไม่สำเร็จ คลิปอื่นๆ ที่โหลดผ่านจะยังคงถูกบันทึกให้อย่างครบถ้วน
-- มีไฟล์สำหรับ Windows x64, Mac ชิป Apple และ Mac Intel ใน [Release 1.0.9](https://github.com/CandyCoreProj/FramePort/releases/tag/v1.0.9)
+FramePort รุ่น 2.0.0 ใช้ Tauri v2 + Rust (WebView2 บน Windows และ WKWebView บน macOS) หน้าต่างเปิดตามพื้นที่ใช้งานของจอ และประวัติดาวน์โหลดใช้โฟลเดอร์ข้อมูลเดิมร่วมกับรุ่นก่อน (`%APPDATA%\FramePort` บน Windows และ `~/Library/Application Support/FramePort` บน macOS)
+
+```powershell
+npm ci
+npm start
+npm run dist      # Windows (NSIS Setup + frameport.exe)
+npm run dist:mac  # macOS (.dmg) — รันบนเครื่อง Mac หรือ GitHub Actions
+```
+
+การบิลด์บน Windows ต้องมี Rust (MSVC) และ Visual Studio C++ Build Tools ตัวติดตั้งอยู่ใน `src-tauri/target/release/bundle/nsis` และไฟล์พกพาอยู่ที่ `src-tauri/target/release/frameport.exe` บนเครื่องที่มี WebView2
+
+yt-dlp และ FFmpeg ติดตั้งเมื่อจำเป็น บิลด์ Windows x64 แนบ QuickJS-NG สำหรับ YouTube บนเครื่องที่ยังไม่ได้ติดตั้ง Node.js หรือ Deno
+
+## มีอะไรใหม่ใน 2.0.0
+
+- เขียนแบ็กเอนด์ใหม่ด้วย **Rust + Tauri v2** ขนาดไฟล์เล็กลงมาก เปิดโปรแกรมเร็วขึ้น และใช้หน่วยความจำน้อยลงกว่าเดิม
+- หน้าจอเวิร์กสเปซใหม่ 2 ช่อง พร้อมประวัติการดาวน์โหลดแบบค้นหา/กรองได้ มุมมองรายการและกริด ธีมสว่าง/มืด และภาษาไทย/อังกฤษ
+- รองรับดาวน์โหลดวิดีโอ (สูงสุด 8K, H.264 / H.265 / ProRes 422 MOV / ต้นฉบับ), เสียง (MP3 / M4A / FLAC / WAV) และข้อความคำบรรยาย/ถอดเสียง (รองรับ Whisper ในเครื่อง)
+- คิวการดาวน์โหลดพร้อมกัน 1–3 งาน ยกเลิกรายงานหรือทั้งชุดได้ ตัดช่วงเวลา (Timeline) แสดง Heatmap ช่วงที่ดูบ่อย และรองรับลิงก์เพลง Spotify รวมถึงค้นหาเวอร์ชัน Instrumental
+- มีไฟล์สำหรับ Windows x64, Mac ชิป Apple (arm64) และ Mac Intel (x64) ใน [Release 2.0.0](https://github.com/CandyCoreProj/FramePort/releases/tag/v2.0.0)
 
 ## ดาวน์โหลดและติดตั้ง
 
 ไปที่ [เว็บไซต์ FramePort](https://CandyCoreProj.github.io/FramePort/) หรือ [หน้า Releases](https://github.com/CandyCoreProj/FramePort/releases) แล้วเลือกไฟล์ที่ต้องการ:
 
-- **[Setup](https://github.com/CandyCoreProj/FramePort/releases/download/v1.0.9/FramePort-Setup.exe)**: ติดตั้งลงเครื่องและสร้างทางลัด
-- **[Portable](https://github.com/CandyCoreProj/FramePort/releases/download/v1.0.9/FramePort.exe)**: เปิดโปรแกรมจากไฟล์โดยไม่ต้องติดตั้ง
+- **[Setup](https://github.com/CandyCoreProj/FramePort/releases/latest/download/FramePort-Setup.exe)**: ติดตั้งลงเครื่องและสร้างทางลัด
+- **[Portable](https://github.com/CandyCoreProj/FramePort/releases/latest/download/FramePort.exe)**: เปิดโปรแกรมจากไฟล์โดยไม่ต้องติดตั้ง
 
 รองรับ Windows x64 ทั้งสองแบบ ในการเปิดใช้งานครั้งแรก โปรแกรมต้องเชื่อมต่ออินเทอร์เน็ตเพื่อติดตั้งเครื่องมือที่จำเป็น:
 
@@ -53,7 +68,7 @@ curl -fsSL https://raw.githubusercontent.com/CandyCoreProj/FramePort/main/instal
 
 คำสั่งนี้เลือกไฟล์ให้ตรงกับชิปของเครื่อง ติดตั้ง FramePort ลงใน Applications แล้วเปิดโปรแกรมให้ทันที โดยไม่ต้องไปกด Open Anyway ใน System Settings เมื่อมีรุ่นใหม่ รันคำสั่งเดิมอีกครั้งเพื่ออัปเดต
 
-หรือดาวน์โหลดเอง: [Mac ชิป Apple (M1 ขึ้นไป)](https://github.com/CandyCoreProj/FramePort/releases/download/v1.0.9/FramePort-mac-arm64.dmg) หรือ [Mac Intel](https://github.com/CandyCoreProj/FramePort/releases/download/v1.0.9/FramePort-mac-x64.dmg) แล้วลาก FramePort ไปไว้ใน Applications ตัวโปรแกรมยังไม่ได้เซ็นด้วยใบรับรอง Apple Developer ครั้งแรกที่เปิด macOS จะบล็อกไว้ ให้ไปที่ **System Settings → Privacy & Security** แล้วกด **Open Anyway**
+หรือดาวน์โหลดเอง: [Mac ชิป Apple (M1 ขึ้นไป)](https://github.com/CandyCoreProj/FramePort/releases/latest/download/FramePort-mac-arm64.dmg) หรือ [Mac Intel](https://github.com/CandyCoreProj/FramePort/releases/latest/download/FramePort-mac-x64.dmg) แล้วลาก FramePort ไปไว้ใน Applications ตัวโปรแกรมยังไม่ได้เซ็นด้วยใบรับรอง Apple Developer ครั้งแรกที่เปิด macOS จะบล็อกไว้ ให้ไปที่ **System Settings → Privacy & Security** แล้วกด **Open Anyway**
 
 บน macOS โปรแกรมจะแจ้งเมื่อมีรุ่นใหม่และเปิดหน้า Releases ให้ เพราะอัปเดตอัตโนมัติไม่ได้
 

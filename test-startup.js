@@ -43,4 +43,4 @@ app.on('browser-window-created', (_event, win) => {
   });
 });
 
-require('./main');
+require(process.env.FRAMEPORT_TEST_APP_ROOT || './main');
